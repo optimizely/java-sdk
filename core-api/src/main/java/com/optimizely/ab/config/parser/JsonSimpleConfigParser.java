@@ -113,8 +113,8 @@ final public class JsonSimpleConfigParser implements ConfigParser {
             }
 
             String region = "US"; // Default to US
-            if (rootObject.containsKey("region")) {
-                String regionString = (String) rootObject.get("region");
+            if (rootObject.get("region") != null) {
+                region = (String) rootObject.get("region");
             }
 
             return new DatafileProjectConfig(
@@ -192,10 +192,13 @@ final public class JsonSimpleConfigParser implements ConfigParser {
 
             // Add cmab parsing
             Cmab cmab = null;
-            if (experimentObject.containsKey("cmab")) {
+            JSONObject regionCmabObject = (JSONObject) experimentObject.get("regionCmab");
+            if (regionCmabObject != null) {
+                cmab = parseCmab(regionCmabObject, true);
+            } else if (experimentObject.containsKey("cmab")) {
                 JSONObject cmabObject = (JSONObject) experimentObject.get("cmab");
                 if (cmabObject != null) {
-                    cmab = parseCmab(cmabObject);
+                    cmab = parseCmab(cmabObject, false);
                 }
             }
 
@@ -494,7 +497,7 @@ final public class JsonSimpleConfigParser implements ConfigParser {
         return integrations;
     }
 
-    private Cmab parseCmab(JSONObject cmabObject) {
+    private Cmab parseCmab(JSONObject cmabObject, boolean useRegion) {
         if (cmabObject == null) {
             return null;
         }
@@ -511,7 +514,7 @@ final public class JsonSimpleConfigParser implements ConfigParser {
         int trafficAllocation = trafficAllocationObj != null ? 
             ((Long) trafficAllocationObj).intValue() : 0;
 
-        return new Cmab(attributeIds, trafficAllocation);
+        return new Cmab(attributeIds, trafficAllocation, useRegion);
     }
 
     @Override

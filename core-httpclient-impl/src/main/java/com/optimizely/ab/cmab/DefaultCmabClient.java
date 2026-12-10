@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,6 +18,8 @@ package com.optimizely.ab.cmab;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.util.Map;
+
+import javax.annotation.Nullable;
 
 import org.apache.http.ParseException;
 import org.apache.http.StatusLine;
@@ -49,9 +51,7 @@ public class DefaultCmabClient implements CmabClient {
     public DefaultCmabClient(OptimizelyHttpClient httpClient, CmabClientConfig config) {
         this.retryConfig = config != null ? config.getRetryConfig() : null;
         this.httpClient = httpClient != null ? httpClient : createDefaultHttpClient();
-        this.cmabEndpoint = (config != null && config.getCmabEndpoint() != null)
-            ? config.getCmabEndpoint()
-            : CmabClientHelper.CMAB_PREDICTION_ENDPOINT;
+        this.cmabEndpoint = config != null ? config.getCmabEndpoint() : null;
     }
 
     // Constructor with HTTP client only (no retry)
@@ -77,8 +77,13 @@ public class DefaultCmabClient implements CmabClient {
 
     @Override
     public String fetchDecision(String ruleId, String userId, Map<String, Object> attributes, String cmabUuid) {
-        // Implementation will use this.httpClient and this.retryConfig
-        String url = String.format(cmabEndpoint, ruleId);
+        return fetchDecision(ruleId, userId, attributes, cmabUuid, CmabClientHelper.REGION_US);
+    }
+
+    @Override
+    public String fetchDecision(String ruleId, String userId, Map<String, Object> attributes, String cmabUuid, @Nullable String region) {
+        String endpoint = cmabEndpoint != null ? cmabEndpoint : CmabClientHelper.getPredictionEndpointForRegion(region);
+        String url = String.format(endpoint, ruleId);
         String requestBody = CmabClientHelper.buildRequestJson(userId, ruleId, attributes, cmabUuid);
 
         // Use retry logic if configured, otherwise single request

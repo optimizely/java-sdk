@@ -113,7 +113,7 @@ final class GsonHelpers {
 
     }
 
-    static Cmab parseCmab(JsonObject cmabJson, JsonDeserializationContext context) {
+    static Cmab parseCmab(JsonObject cmabJson, boolean useRegion, JsonDeserializationContext context) {
         if (cmabJson == null) {
             return null;
         }
@@ -131,7 +131,7 @@ final class GsonHelpers {
             trafficAllocation = cmabJson.get("trafficAllocation").getAsInt();
         }
 
-        return new Cmab(attributeIds, trafficAllocation);
+        return new Cmab(attributeIds, trafficAllocation, useRegion);
     }
 
     static Experiment parseExperiment(JsonObject experimentJson, String groupId, JsonDeserializationContext context) {
@@ -160,11 +160,14 @@ final class GsonHelpers {
             parseTrafficAllocation(experimentJson.getAsJsonArray("trafficAllocation"));
 
         Cmab cmab = null;
-        if (experimentJson.has("cmab")) {
+        JsonElement regionCmabElement = experimentJson.get("regionCmab");
+        if (regionCmabElement != null && !regionCmabElement.isJsonNull()) {
+            cmab = parseCmab(regionCmabElement.getAsJsonObject(), true, context);
+        } else if (experimentJson.has("cmab")) {
             JsonElement cmabElement = experimentJson.get("cmab");
             if (!cmabElement.isJsonNull()) {
                 JsonObject cmabJson = cmabElement.getAsJsonObject();
-                cmab = parseCmab(cmabJson, context);
+                cmab = parseCmab(cmabJson, false, context);
             }
         }
 

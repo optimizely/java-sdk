@@ -74,7 +74,7 @@ public class DefaultCmabService implements CmabService {
 
             if (options.contains(OptimizelyDecideOption.IGNORE_CMAB_CACHE)) {
                 logger.debug("Ignoring CMAB cache for user '{}' and rule '{}'", userId, ruleId);
-                return fetchDecision(ruleId, userId, filteredAttributes);
+                return fetchDecision(projectConfig, ruleId, userId, filteredAttributes);
             }
 
             if (options.contains(OptimizelyDecideOption.RESET_CMAB_CACHE)) {
@@ -104,7 +104,7 @@ public class DefaultCmabService implements CmabService {
                 logger.debug("CMAB cache miss for user '{}' and rule '{}'", userId, ruleId);
             }
 
-            CmabDecision cmabDecision = fetchDecision(ruleId, userId, filteredAttributes);
+            CmabDecision cmabDecision = fetchDecision(projectConfig, ruleId, userId, filteredAttributes);
             logger.debug("CMAB decision is {}", cmabDecision);
 
             cmabCache.save(cacheKey, new CmabCacheValue(attributesHash, cmabDecision.getVariationId(), cmabDecision.getCmabUuid()));
@@ -115,10 +115,17 @@ public class DefaultCmabService implements CmabService {
         }
     }
 
-    private CmabDecision fetchDecision(String ruleId, String userId, Map<String, Object> attributes) {
+    private CmabDecision fetchDecision(ProjectConfig projectConfig, String ruleId, String userId, Map<String, Object> attributes) {
         String cmabUuid = java.util.UUID.randomUUID().toString();
-        String variationId = cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid);
+        String variationId = usesRegion(projectConfig, ruleId)
+            ? cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid, projectConfig.getRegion())
+            : cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid);
         return new CmabDecision(variationId, cmabUuid);
+    }
+
+    private boolean usesRegion(ProjectConfig projectConfig, String ruleId) {
+        Experiment experiment = projectConfig.getExperimentIdMapping().get(ruleId);
+        return experiment != null && experiment.getCmab() != null && experiment.getCmab().isUseRegion();
     }
 
     private Map<String, Object> filterAttributes(ProjectConfig projectConfig, OptimizelyUserContext userContext, String ruleId) {

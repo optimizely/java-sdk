@@ -1,6 +1,6 @@
 /**
  *
- *    Copyright 2016-2017, 2019, Optimizely and contributors
+ *    Copyright 2016-2017, 2019, 2026, Optimizely and contributors
  *
  *    Licensed under the Apache License, Version 2.0 (the "License");
  *    you may not use this file except in compliance with the License.
@@ -483,6 +483,7 @@ public final class DatafileProjectConfigTestUtils {
         assertThat(actual.getProjectId(), is(expected.getProjectId()));
         assertThat(actual.getVersion(), is(expected.getVersion()));
         assertThat(actual.getRevision(), is(expected.getRevision()));
+        assertThat(actual.getRegion(), is(expected.getRegion()));
 
         verifyAttributes(actual.getAttributes(), expected.getAttributes());
         verifyAudiences(actual.getAudiences(), expected.getAudiences());
@@ -514,6 +515,7 @@ public final class DatafileProjectConfigTestUtils {
             assertThat(actualExperiment.getAudienceConditions(), is(expectedExperiment.getAudienceConditions()));
             assertThat(actualExperiment.getUserIdToVariationKeyMap(),
                 is(expectedExperiment.getUserIdToVariationKeyMap()));
+            assertThat(actualExperiment.getCmab(), is(expectedExperiment.getCmab()));
 
             verifyVariations(actualExperiment.getVariations(), expectedExperiment.getVariations());
             verifyTrafficAllocations(actualExperiment.getTrafficAllocation(),
