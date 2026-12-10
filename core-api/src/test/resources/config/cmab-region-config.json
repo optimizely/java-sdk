@@ -1,0 +1,198 @@
+{
+  "version": "4",
+  "region": "EU",
+  "accountId": "20367498574",
+  "projectId": "20431130345",
+  "revision": "17",
+  "anonymizeIP": true,
+  "botFiltering": false,
+  "sendFlagDecisions": true,
+  "attributes": [
+    {
+      "id": "20401066117",
+      "key": "gender"
+    },
+    {
+      "id": "20401066170",
+      "key": "age"
+    }
+  ],
+  "audiences": [
+    {
+      "id": "20389141123",
+      "conditions": "[\"and\", [\"or\", [\"or\", {\"match\": \"exact\", \"name\": \"gender\", \"type\": \"custom_attribute\", \"value\": \"f\"}]]]",
+      "name": "female"
+    }
+  ],
+  "events": [],
+  "experiments": [
+    {
+      "id": "20390977001",
+      "key": "exp_with_region_cmab",
+      "status": "Running",
+      "layerId": "20420273001",
+      "audienceIds": [],
+      "forcedVariations": {},
+      "trafficAllocation": [],
+      "variations": [
+        {
+          "id": "20389729001",
+          "key": "region_cmab_variation_a",
+          "featureEnabled": true,
+          "variables": []
+        },
+        {
+          "id": "20389729002",
+          "key": "region_cmab_variation_b",
+          "featureEnabled": true,
+          "variables": []
+        }
+      ],
+      "regionCmab": {
+        "attributeIds": ["20401066117"],
+        "trafficAllocation": 10000
+      }
+    },
+    {
+      "id": "20390977002",
+      "key": "exp_with_cmab_only",
+      "status": "Running",
+      "layerId": "20420273002",
+      "audienceIds": ["20389141123"],
+      "forcedVariations": {},
+      "trafficAllocation": [],
+      "variations": [
+        {
+          "id": "20389729003",
+          "key": "cmab_variation_a",
+          "featureEnabled": true,
+          "variables": []
+        }
+      ],
+      "cmab": {
+        "attributeIds": ["20401066170"],
+        "trafficAllocation": 10000
+      }
+    },
+    {
+      "id": "20390977003",
+      "key": "exp_with_both_cmabs",
+      "status": "Running",
+      "layerId": "20420273003",
+      "audienceIds": [],
+      "forcedVariations": {},
+      "trafficAllocation": [],
+      "variations": [
+        {
+          "id": "20389729004",
+          "key": "both_cmabs_variation_a",
+          "featureEnabled": true,
+          "variables": []
+        }
+      ],
+      "cmab": {
+        "attributeIds": ["20401066170"],
+        "trafficAllocation": 2500
+      },
+      "regionCmab": {
+        "attributeIds": ["20401066117", "20401066170"],
+        "trafficAllocation": 7500
+      }
+    },
+    {
+      "id": "20390977004",
+      "key": "exp_with_null_region_cmab",
+      "status": "Running",
+      "layerId": "20420273004",
+      "audienceIds": [],
+      "forcedVariations": {},
+      "trafficAllocation": [],
+      "variations": [
+        {
+          "id": "20389729005",
+          "key": "null_region_cmab_variation_a",
+          "featureEnabled": true,
+          "variables": []
+        }
+      ],
+      "cmab": {
+        "attributeIds": ["20401066117"],
+        "trafficAllocation": 5000
+      },
+      "regionCmab": null
+    }
+  ],
+  "groups": [
+    {
+      "id": "20142870001",
+      "policy": "random",
+      "trafficAllocation": [
+        {
+          "entityId": "20390977005",
+          "endOfRange": 10000
+        }
+      ],
+      "experiments": [
+        {
+          "id": "20390977005",
+          "key": "group_exp_with_region_cmab",
+          "status": "Running",
+          "layerId": "20420273005",
+          "audienceIds": [],
+          "forcedVariations": {},
+          "trafficAllocation": [],
+          "variations": [
+            {
+              "id": "20389729006",
+              "key": "group_region_cmab_variation_a",
+              "featureEnabled": true,
+              "variables": []
+            }
+          ],
+          "regionCmab": {
+            "attributeIds": ["20401066170"],
+            "trafficAllocation": 6000
+          }
+        }
+      ]
+    }
+  ],
+  "featureFlags": [
+    {
+      "id": "20482920001",
+      "key": "region_cmab_feature",
+      "experimentIds": ["20390977001", "20390977002"],
+      "rolloutId": "20319450001",
+      "variables": []
+    }
+  ],
+  "rollouts": [
+    {
+      "id": "20319450001",
+      "experiments": [
+        {
+          "id": "20332020001",
+          "key": "region_cmab_everyone_else_rule",
+          "status": "Running",
+          "layerId": "20319450001",
+          "audienceIds": [],
+          "forcedVariations": {},
+          "trafficAllocation": [
+            {
+              "entityId": "20324490001",
+              "endOfRange": 10000
+            }
+          ],
+          "variations": [
+            {
+              "id": "20324490001",
+              "key": "region_cmab_rollout_variation",
+              "featureEnabled": true,
+              "variables": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

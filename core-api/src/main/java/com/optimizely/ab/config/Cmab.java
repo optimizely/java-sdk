@@ -1,6 +1,6 @@
 /**
  *
- *    Copyright 2025 Optimizely and contributors
+ *    Copyright 2025-2026 Optimizely and contributors
  *
  *    Licensed under the Apache License, Version 2.0 (the "License");
  *    you may not use this file except in compliance with the License.
@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 /**
@@ -32,12 +33,18 @@ public class Cmab {
 
     private final List<String> attributeIds;
     private final int trafficAllocation;
+    private final boolean useRegion;
 
     @JsonCreator
     public Cmab(@JsonProperty("attributeIds") List<String> attributeIds,
                 @JsonProperty("trafficAllocation") int trafficAllocation) {
+        this(attributeIds, trafficAllocation, false);
+    }
+
+    public Cmab(List<String> attributeIds, int trafficAllocation, boolean useRegion) {
         this.attributeIds = attributeIds;
         this.trafficAllocation = trafficAllocation;
+        this.useRegion = useRegion;
     }
 
     public List<String> getAttributeIds() {
@@ -47,6 +54,15 @@ public class Cmab {
     public int getTrafficAllocation() {
         return trafficAllocation;
     }
+
+    /**
+     * @return true if the experiment runs in the account's region (datafile {@code regionCmab}),
+     * false if it runs in the default region (datafile {@code cmab})
+     */
+    @JsonIgnore
+    public boolean isUseRegion() {
+        return useRegion;
+    }
     
     @Override
     public boolean equals(Object obj) {
@@ -54,12 +70,13 @@ public class Cmab {
         if (obj == null || getClass() != obj.getClass()) return false;
         Cmab cmab = (Cmab) obj;
         return trafficAllocation == cmab.trafficAllocation &&
+               useRegion == cmab.useRegion &&
                Objects.equals(attributeIds, cmab.attributeIds);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(attributeIds, trafficAllocation);
+        return Objects.hash(attributeIds, trafficAllocation, useRegion);
     }
 
     @Override
@@ -67,6 +84,7 @@ public class Cmab {
         return "Cmab{" +
             "attributeIds=" + attributeIds +
             ", trafficAllocation=" + trafficAllocation +
+            ", useRegion=" + useRegion +
             '}';
     }
 }
