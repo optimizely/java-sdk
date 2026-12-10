@@ -1,6 +1,6 @@
 /*
  *
- *    Copyright 2025 Optimizely and contributors
+ *    Copyright 2025-2026, Optimizely and contributors
  *
  *    Licensed under the Apache License, Version 2.0 (the "License");
  *    you may not use this file except in compliance with the License.
@@ -21,8 +21,10 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
@@ -172,5 +174,104 @@ public class CmabTest {
         assertTrue("Should contain first attribute ID", cmab.getAttributeIds().contains("808797688"));
         assertTrue("Should contain second attribute ID", cmab.getAttributeIds().contains("808797689"));
         assertTrue("Should contain third attribute ID", cmab.getAttributeIds().contains("10401066117"));
+    }
+
+    @Test
+    public void testTwoArgConstructorDoesNotUseRegion() {
+        Cmab cmab = new Cmab(Arrays.asList("attr1", "attr2"), 4000);
+
+        assertFalse("2-arg constructor should default useRegion to false", cmab.isUseRegion());
+    }
+
+    @Test
+    public void testThreeArgConstructorWithUseRegion() {
+        List<String> attributeIds = Arrays.asList("attr1", "attr2");
+
+        Cmab cmab = new Cmab(attributeIds, 4000, true);
+
+        assertTrue("useRegion should be true", cmab.isUseRegion());
+        assertEquals(attributeIds, cmab.getAttributeIds());
+        assertEquals(4000, cmab.getTrafficAllocation());
+    }
+
+    @Test
+    public void testThreeArgConstructorWithoutUseRegionEqualsTwoArgConstructor() {
+        List<String> attributeIds = Arrays.asList("attr1", "attr2");
+
+        Cmab threeArg = new Cmab(attributeIds, 4000, false);
+        Cmab twoArg = new Cmab(attributeIds, 4000);
+
+        assertFalse(threeArg.isUseRegion());
+        assertEquals(twoArg, threeArg);
+        assertEquals(twoArg.hashCode(), threeArg.hashCode());
+    }
+
+    @Test
+    public void testEqualsAndHashCodeDistinguishUseRegion() {
+        List<String> attributeIds = Arrays.asList("attr1", "attr2");
+
+        Cmab regionCmab = new Cmab(attributeIds, 4000, true);
+        Cmab sameRegionCmab = new Cmab(Arrays.asList("attr1", "attr2"), 4000, true);
+        Cmab legacyCmab = new Cmab(attributeIds, 4000, false);
+
+        assertEquals(regionCmab, sameRegionCmab);
+        assertEquals(regionCmab.hashCode(), sameRegionCmab.hashCode());
+        assertNotEquals("CMAB configs differing only in useRegion should not be equal", regionCmab, legacyCmab);
+        assertNotEquals(legacyCmab, regionCmab);
+        assertNotEquals(regionCmab.hashCode(), legacyCmab.hashCode());
+    }
+
+    @Test
+    public void testToStringIncludesUseRegion() {
+        assertTrue(new Cmab(Arrays.asList("attr1"), 4000, true).toString().contains("useRegion=true"));
+        assertTrue(new Cmab(Arrays.asList("attr1"), 4000).toString().contains("useRegion=false"));
+    }
+
+    @Test
+    public void testResolvePrefersRegionCmab() {
+        Cmab cmab = new Cmab(Arrays.asList("attr1"), 1000);
+        Cmab regionCmab = new Cmab(Arrays.asList("attr2", "attr3"), 9000);
+
+        Cmab resolved = Cmab.resolve(cmab, regionCmab);
+
+        assertNotNull(resolved);
+        assertTrue("regionCmab should resolve with useRegion=true", resolved.isUseRegion());
+        assertEquals(Arrays.asList("attr2", "attr3"), resolved.getAttributeIds());
+        assertEquals(9000, resolved.getTrafficAllocation());
+    }
+
+    @Test
+    public void testResolveRegionCmabOnly() {
+        Cmab regionCmab = new Cmab(Collections.<String>emptyList(), 2500);
+
+        Cmab resolved = Cmab.resolve(null, regionCmab);
+
+        assertEquals(new Cmab(Collections.<String>emptyList(), 2500, true), resolved);
+    }
+
+    @Test
+    public void testResolveCmabOnlyDoesNotUseRegion() {
+        Cmab cmab = new Cmab(Arrays.asList("attr1"), 4000);
+
+        Cmab resolved = Cmab.resolve(cmab, null);
+
+        assertNotNull(resolved);
+        assertFalse(resolved.isUseRegion());
+        assertEquals(cmab, resolved);
+    }
+
+    @Test
+    public void testResolveCmabOnlyClearsUseRegion() {
+        Cmab cmab = new Cmab(Arrays.asList("attr1"), 4000, true);
+
+        Cmab resolved = Cmab.resolve(cmab, null);
+
+        assertEquals(new Cmab(Arrays.asList("attr1"), 4000, false), resolved);
+        assertTrue("Input should not be mutated", cmab.isUseRegion());
+    }
+
+    @Test
+    public void testResolveReturnsNullWhenNeitherPresent() {
+        assertNull(Cmab.resolve(null, null));
     }
 }

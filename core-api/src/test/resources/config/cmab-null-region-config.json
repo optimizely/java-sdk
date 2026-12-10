@@ -1,0 +1,50 @@
+{
+  "version": "4",
+  "region": null,
+  "sendFlagDecisions": true,
+  "rollouts": [],
+  "anonymizeIP": true,
+  "botFiltering": true,
+  "projectId": "20540000001",
+  "variables": [],
+  "featureFlags": [],
+  "experiments": [
+    {
+      "status": "Running",
+      "key": "exp_region_cmab",
+      "layerId": "20540000011",
+      "trafficAllocation": [
+        {
+          "entityId": "20540000012",
+          "endOfRange": 10000
+        }
+      ],
+      "audienceIds": [],
+      "variations": [
+        {
+          "variables": [],
+          "featureEnabled": true,
+          "id": "20540000012",
+          "key": "region_variation_a"
+        }
+      ],
+      "forcedVariations": {},
+      "id": "20540000010",
+      "regionCmab": {
+        "attributeIds": ["20540000301"],
+        "trafficAllocation": 5000
+      }
+    }
+  ],
+  "audiences": [],
+  "groups": [],
+  "attributes": [
+    {
+      "id": "20540000301",
+      "key": "age"
+    }
+  ],
+  "accountId": "20540000002",
+  "events": [],
+  "revision": "1"
+}

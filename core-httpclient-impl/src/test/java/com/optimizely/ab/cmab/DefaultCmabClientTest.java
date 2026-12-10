@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -39,6 +39,7 @@ import static org.mockito.Mockito.when;
 
 import com.optimizely.ab.OptimizelyHttpClient;
 import com.optimizely.ab.cmab.client.CmabClientConfig;
+import com.optimizely.ab.cmab.client.CmabClientHelper;
 import com.optimizely.ab.cmab.client.CmabFetchException;
 import com.optimizely.ab.cmab.client.CmabInvalidResponseException;
 import com.optimizely.ab.cmab.client.RetryConfig;
@@ -254,6 +255,133 @@ public class DefaultCmabClientTest {
         // Should attempt initial call + 2 retries = 3 total
         verify(mockHttpClient, times(3)).execute(any(HttpPost.class));
         logbackVerifier.expectMessage(Level.ERROR, "CMAB decision fetch failed with status: Exhausted all retries for CMAB request");
+    }
+
+    private String executedRequestUri() throws Exception {
+        ArgumentCaptor<HttpPost> request = ArgumentCaptor.forClass(HttpPost.class);
+        verify(mockHttpClient, times(1)).execute(request.capture());
+        return request.getValue().getURI().toString();
+    }
+
+    @Test
+    public void fetchDecisionWithoutRegionUsesDefaultEndpoint() throws Exception {
+        String result = cmabClient.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789");
+
+        assertEquals("treatment_1", result);
+        assertEquals("https://prediction.cmab.optimizely.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void fetchDecisionWithUSRegionUsesDefaultEndpoint() throws Exception {
+        String result = cmabClient.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", "US");
+
+        assertEquals("treatment_1", result);
+        assertEquals("https://prediction.cmab.optimizely.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void fetchDecisionWithEURegionUsesEUEndpoint() throws Exception {
+        String result = cmabClient.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", "EU");
+
+        assertEquals("treatment_1", result);
+        assertEquals("https://eu.prediction.cmab.optimizely.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void fetchDecisionWithLowercaseEURegionUsesEUEndpoint() throws Exception {
+        cmabClient.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", "eu");
+
+        assertEquals("https://eu.prediction.cmab.optimizely.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void fetchDecisionWithNullRegionUsesDefaultEndpoint() throws Exception {
+        cmabClient.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", null);
+
+        assertEquals("https://prediction.cmab.optimizely.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void fetchDecisionWithUnsupportedRegionFallsBackToDefaultEndpoint() throws Exception {
+        String result = cmabClient.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", "APAC");
+
+        assertEquals("treatment_1", result);
+        assertEquals("https://prediction.cmab.optimizely.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void fetchDecisionWithUnsupportedRegionLogsWarningAndUsesDefaultEndpoint() throws Exception {
+        logbackVerifier.expectMessage(Level.WARN,
+            "Unsupported CMAB region APAC, using default prediction endpoint.");
+
+        String result = cmabClient.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", "APAC");
+
+        assertEquals("treatment_1", result);
+        assertEquals("https://prediction.cmab.optimizely.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void fetchDecisionWithNullConfigUsesRegionEndpoint() throws Exception {
+        DefaultCmabClient clientWithNullConfig = new DefaultCmabClient(mockHttpClient, null);
+
+        clientWithNullConfig.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", "EU");
+
+        assertEquals("https://eu.prediction.cmab.optimizely.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void customEndpointOverridesRegionEndpoint() throws Exception {
+        CmabClientConfig config = new CmabClientConfig(null, "https://custom.example.com/predict/%s");
+        DefaultCmabClient clientWithCustomEndpoint = new DefaultCmabClient(mockHttpClient, config);
+
+        String result = clientWithCustomEndpoint.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", "EU");
+
+        assertEquals("treatment_1", result);
+        assertEquals("https://custom.example.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void customEndpointUsedWithoutRegion() throws Exception {
+        CmabClientConfig config = new CmabClientConfig(null, "https://custom.example.com/predict/%s");
+        DefaultCmabClient clientWithCustomEndpoint = new DefaultCmabClient(mockHttpClient, config);
+
+        clientWithCustomEndpoint.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789");
+
+        assertEquals("https://custom.example.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void customEndpointSetToDefaultEndpointIsNotReplacedByRegion() throws Exception {
+        CmabClientConfig config = new CmabClientConfig(null, CmabClientHelper.CMAB_PREDICTION_ENDPOINT);
+        DefaultCmabClient clientWithExplicitEndpoint = new DefaultCmabClient(mockHttpClient, config);
+
+        clientWithExplicitEndpoint.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", "EU");
+
+        assertEquals("https://prediction.cmab.optimizely.com/predict/rule_123", executedRequestUri());
+    }
+
+    @Test
+    public void retriesUseRegionEndpoint() throws Exception {
+        RetryConfig retryConfig = new RetryConfig(1, 10L, 1.5, 10000);
+        DefaultCmabClient cmabClientWithRetry = new DefaultCmabClient(mockHttpClient, new CmabClientConfig(retryConfig));
+
+        CloseableHttpResponse httpResponse = mock(CloseableHttpResponse.class);
+        StatusLine statusLine = mock(StatusLine.class);
+        when(statusLine.getStatusCode()).thenReturn(200);
+        when(httpResponse.getStatusLine()).thenReturn(statusLine);
+        when(httpResponse.getEntity()).thenReturn(new StringEntity(validCmabResponse));
+        when(mockHttpClient.execute(any(HttpPost.class)))
+            .thenThrow(new IOException("Network error"))
+            .thenReturn(httpResponse);
+
+        String result = cmabClientWithRetry.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", "EU");
+
+        assertEquals("treatment_1", result);
+        ArgumentCaptor<HttpPost> request = ArgumentCaptor.forClass(HttpPost.class);
+        verify(mockHttpClient, times(2)).execute(request.capture());
+        for (HttpPost post : request.getAllValues()) {
+            assertEquals("https://eu.prediction.cmab.optimizely.com/predict/rule_123", post.getURI().toString());
+        }
     }
 
     @Test

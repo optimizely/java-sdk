@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import com.optimizely.ab.cmab.client.CmabClientHelper;
 import com.optimizely.ab.cmab.service.CmabDecision;
 import com.optimizely.ab.cmab.service.CmabService;
 import org.slf4j.Logger;
@@ -175,6 +176,13 @@ public class DecisionService {
             decisionVariation = bucketer.bucket(experiment, bucketingId, projectConfig, decisionPath);
             reasons.merge(decisionVariation.getReasons());
             if (decisionPath == DecisionPath.WITH_CMAB && isCmabExperiment(experiment) && decisionVariation.getResult() != null) {
+                if (experiment.getCmab().isUseRegion() && !CmabClientHelper.isSupportedRegion(projectConfig.getRegion())) {
+                    String message = reasons.addInfo("Region %s is not supported for CMAB experiment %s.", projectConfig.getRegion(), experiment.getKey());
+                    logger.error(message);
+                    // Not an error: evaluation falls through to the next rule.
+                    return new DecisionResponse<>(null, reasons, false, null);
+                }
+
                 // group-allocation and traffic-allocation checking passed for cmab  
                 // we need server decision overruling local bucketing for cmab
                 DecisionResponse<CmabDecision> cmabDecision = getDecisionForCmabExperiment(projectConfig, experiment, user, bucketingId, options);

@@ -366,6 +366,168 @@ public class DefaultCmabServiceTest {
         assertNotNull(decision.getCmabUuid());
         verify(mockCmabCache).save(eq(cacheKey), any(CmabCacheValue.class));
     }
+
+    private Map<String, Object> expectedFilteredAttributes() {
+        Map<String, Object> expectedAttributes = new HashMap<>();
+        expectedAttributes.put("66", 25);
+        expectedAttributes.put("77", "USA");
+        return expectedAttributes;
+    }
+
+    @Test
+    public void testRegionCmabCacheMissFetchesWithConfigRegion() {
+        when(mockCmab.isUseRegion()).thenReturn(true);
+        when(mockProjectConfig.getRegion()).thenReturn("EU");
+        when(mockCmabCache.lookup("7-user123-exp1")).thenReturn(null);
+        when(mockCmabClient.fetchDecision(eq("exp1"), eq("user123"), any(Map.class), anyString(), eq("EU")))
+            .thenReturn("varEU");
+
+        CmabDecision decision = cmabService.getDecision(mockProjectConfig, mockUserContext, "exp1", Collections.emptyList());
+
+        assertEquals("varEU", decision.getVariationId());
+        assertNotNull(decision.getCmabUuid());
+        verify(mockCmabClient).fetchDecision(eq("exp1"), eq("user123"), eq(expectedFilteredAttributes()), anyString(), eq("EU"));
+        verify(mockCmabClient, never()).fetchDecision(anyString(), anyString(), any(Map.class), anyString());
+
+        ArgumentCaptor<CmabCacheValue> cacheCaptor = ArgumentCaptor.forClass(CmabCacheValue.class);
+        verify(mockCmabCache).save(eq("7-user123-exp1"), cacheCaptor.capture());
+        assertEquals("varEU", cacheCaptor.getValue().getVariationId());
+    }
+
+    @Test
+    public void testRegionCmabIgnoreCacheFetchesWithConfigRegion() {
+        when(mockCmab.isUseRegion()).thenReturn(true);
+        when(mockProjectConfig.getRegion()).thenReturn("EU");
+        when(mockCmabClient.fetchDecision(eq("exp1"), eq("user123"), any(Map.class), anyString(), eq("EU")))
+            .thenReturn("varEU");
+
+        List<OptimizelyDecideOption> options = Arrays.asList(OptimizelyDecideOption.IGNORE_CMAB_CACHE);
+        CmabDecision decision = cmabService.getDecision(mockProjectConfig, mockUserContext, "exp1", options);
+
+        assertEquals("varEU", decision.getVariationId());
+        verify(mockCmabClient).fetchDecision(eq("exp1"), eq("user123"), eq(expectedFilteredAttributes()), anyString(), eq("EU"));
+        verify(mockCmabClient, never()).fetchDecision(anyString(), anyString(), any(Map.class), anyString());
+        verify(mockCmabCache, never()).lookup(anyString());
+        verify(mockCmabCache, never()).save(anyString(), any(CmabCacheValue.class));
+    }
+
+    @Test
+    public void testRegionCmabRefetchesWithConfigRegionWhenAttributesChange() {
+        when(mockCmab.isUseRegion()).thenReturn(true);
+        when(mockProjectConfig.getRegion()).thenReturn("EU");
+        when(mockCmabCache.lookup("7-user123-exp1")).thenReturn(new CmabCacheValue("old_hash", "varA", "uuid-123"));
+        when(mockCmabClient.fetchDecision(eq("exp1"), eq("user123"), any(Map.class), anyString(), eq("EU")))
+            .thenReturn("varEU");
+
+        CmabDecision decision = cmabService.getDecision(mockProjectConfig, mockUserContext, "exp1", Collections.emptyList());
+
+        assertEquals("varEU", decision.getVariationId());
+        verify(mockCmabCache).remove("7-user123-exp1");
+        verify(mockCmabClient).fetchDecision(eq("exp1"), eq("user123"), eq(expectedFilteredAttributes()), anyString(), eq("EU"));
+    }
+
+    @Test
+    public void testRegionCmabPassesConfigRegionUnchanged() {
+        when(mockCmab.isUseRegion()).thenReturn(true);
+        when(mockProjectConfig.getRegion()).thenReturn("US");
+        when(mockCmabClient.fetchDecision(eq("exp1"), eq("user123"), any(Map.class), anyString(), eq("US")))
+            .thenReturn("varUS");
+
+        List<OptimizelyDecideOption> options = Arrays.asList(OptimizelyDecideOption.IGNORE_CMAB_CACHE);
+        CmabDecision decision = cmabService.getDecision(mockProjectConfig, mockUserContext, "exp1", options);
+
+        assertEquals("varUS", decision.getVariationId());
+        verify(mockCmabClient).fetchDecision(eq("exp1"), eq("user123"), eq(expectedFilteredAttributes()), anyString(), eq("US"));
+    }
+
+    @Test
+    public void testLegacyCmabCacheMissFetchesWithoutRegion() {
+        when(mockCmab.isUseRegion()).thenReturn(false);
+        when(mockProjectConfig.getRegion()).thenReturn("EU");
+        when(mockCmabCache.lookup("7-user123-exp1")).thenReturn(null);
+        when(mockCmabClient.fetchDecision(eq("exp1"), eq("user123"), any(Map.class), anyString()))
+            .thenReturn("varA");
+
+        CmabDecision decision = cmabService.getDecision(mockProjectConfig, mockUserContext, "exp1", Collections.emptyList());
+
+        assertEquals("varA", decision.getVariationId());
+        verify(mockCmabClient).fetchDecision(eq("exp1"), eq("user123"), eq(expectedFilteredAttributes()), anyString());
+        verify(mockCmabClient, never()).fetchDecision(anyString(), anyString(), any(Map.class), anyString(), anyString());
+    }
+
+    @Test
+    public void testLegacyCmabIgnoreCacheFetchesWithoutRegion() {
+        when(mockCmab.isUseRegion()).thenReturn(false);
+        when(mockProjectConfig.getRegion()).thenReturn("EU");
+        when(mockCmabClient.fetchDecision(eq("exp1"), eq("user123"), any(Map.class), anyString()))
+            .thenReturn("varA");
+
+        List<OptimizelyDecideOption> options = Arrays.asList(OptimizelyDecideOption.IGNORE_CMAB_CACHE);
+        CmabDecision decision = cmabService.getDecision(mockProjectConfig, mockUserContext, "exp1", options);
+
+        assertEquals("varA", decision.getVariationId());
+        verify(mockCmabClient).fetchDecision(eq("exp1"), eq("user123"), eq(expectedFilteredAttributes()), anyString());
+        verify(mockCmabClient, never()).fetchDecision(anyString(), anyString(), any(Map.class), anyString(), anyString());
+    }
+
+    @Test
+    public void testMissingExperimentFetchesWithoutRegion() {
+        when(mockProjectConfig.getExperimentIdMapping()).thenReturn(Collections.emptyMap());
+        when(mockProjectConfig.getRegion()).thenReturn("EU");
+        when(mockCmabClient.fetchDecision(eq("exp1"), eq("user123"), any(Map.class), anyString()))
+            .thenReturn("varA");
+
+        List<OptimizelyDecideOption> options = Arrays.asList(OptimizelyDecideOption.IGNORE_CMAB_CACHE);
+        cmabService.getDecision(mockProjectConfig, mockUserContext, "exp1", options);
+
+        verify(mockCmabClient).fetchDecision(eq("exp1"), eq("user123"), eq(Collections.emptyMap()), anyString());
+        verify(mockCmabClient, never()).fetchDecision(anyString(), anyString(), any(Map.class), anyString(), anyString());
+    }
+
+    @Test
+    public void testRegionCmabWithClientWithoutRegionSupportUsesFourArgFetch() {
+        when(mockCmab.isUseRegion()).thenReturn(true);
+        when(mockProjectConfig.getRegion()).thenReturn("EU");
+        List<Map<String, Object>> fetchedAttributes = new ArrayList<>();
+        CmabClient clientWithoutRegionSupport = (ruleId, userId, attributes, cmabUuid) -> {
+            fetchedAttributes.add(attributes);
+            return "varCustom";
+        };
+        DefaultCmabService service = new DefaultCmabService(clientWithoutRegionSupport, mockCmabCache, mockLogger);
+
+        List<OptimizelyDecideOption> options = Arrays.asList(OptimizelyDecideOption.IGNORE_CMAB_CACHE);
+        CmabDecision decision = service.getDecision(mockProjectConfig, mockUserContext, "exp1", options);
+
+        assertEquals("varCustom", decision.getVariationId());
+        assertEquals(Collections.singletonList(expectedFilteredAttributes()), fetchedAttributes);
+    }
+
+    @Test
+    public void testRegionCmabReturnsCachedDecisionWithoutFetching() {
+        String expectedKey = "7-user123-exp1";
+        when(mockCmab.isUseRegion()).thenReturn(true);
+        when(mockProjectConfig.getRegion()).thenReturn("EU");
+        when(mockCmabCache.lookup(expectedKey)).thenReturn(null);
+        when(mockCmabClient.fetchDecision(eq("exp1"), eq("user123"), any(Map.class), anyString(), eq("EU")))
+            .thenReturn("varEU");
+
+        CmabDecision firstDecision = cmabService.getDecision(mockProjectConfig, mockUserContext, "exp1", Collections.emptyList());
+
+        ArgumentCaptor<CmabCacheValue> cacheCaptor = ArgumentCaptor.forClass(CmabCacheValue.class);
+        verify(mockCmabCache).save(eq(expectedKey), cacheCaptor.capture());
+        CmabCacheValue savedValue = cacheCaptor.getValue();
+
+        reset(mockCmabClient);
+        when(mockCmabCache.lookup(expectedKey)).thenReturn(savedValue);
+
+        CmabDecision secondDecision = cmabService.getDecision(mockProjectConfig, mockUserContext, "exp1", Collections.emptyList());
+
+        assertEquals("varEU", secondDecision.getVariationId());
+        assertEquals(firstDecision.getCmabUuid(), secondDecision.getCmabUuid());
+        verify(mockCmabClient, never()).fetchDecision(any(), any(), any(), any());
+        verify(mockCmabClient, never()).fetchDecision(any(), any(), any(), any(), any());
+    }
+
     @Test
     public void testLockStripingDistribution() {
         // Test different combinations to ensure they get different lock indices

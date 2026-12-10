@@ -110,8 +110,8 @@ final public class JsonConfigParser implements ConfigParser {
             }
 
             String region = "US"; // Default to US
-            if (rootObject.has("region")) {
-                String regionString = rootObject.getString("region");
+            if (rootObject.has("region") && !rootObject.isNull("region")) {
+                region = rootObject.getString("region");
             }
 
             return new DatafileProjectConfig(
@@ -183,11 +183,9 @@ final public class JsonConfigParser implements ConfigParser {
             List<TrafficAllocation> trafficAllocations =
                 parseTrafficAllocation(experimentObject.getJSONArray("trafficAllocation"));
 
-            Cmab cmab = null;
-            if (experimentObject.has("cmab")) {
-                JSONObject cmabObject = experimentObject.optJSONObject("cmab");
-                cmab = parseCmab(cmabObject);
-            }
+            Cmab cmab = Cmab.resolve(
+                parseCmab(experimentObject.optJSONObject("cmab")),
+                parseCmab(experimentObject.optJSONObject("regionCmab")));
 
             String type = experimentObject.optString("type", null);
 

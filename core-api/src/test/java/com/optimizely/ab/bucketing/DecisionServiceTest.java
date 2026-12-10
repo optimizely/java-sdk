@@ -1752,6 +1752,313 @@ public class DecisionServiceTest {
             String.format("Saved user profile of user \"%s\".", genericUserId));
     }
 
+    //========= CMAB region tests =========/
+
+    private static final String REGION_CMAB_EXPERIMENT_KEY = "exp_region_cmab";
+    private static final String REGION_CMAB_FEATURE_KEY = "region_cmab_feature";
+
+    private ProjectConfig cmabRegionProjectConfig(String region) throws Exception {
+        String datafile = Resources.toString(Resources.getResource("config/cmab-region-config.json"), Charsets.UTF_8);
+        String regionEntry = "\"region\": \"EU\",";
+        assertTrue(datafile.contains(regionEntry));
+        datafile = region == null
+            ? datafile.replace(regionEntry, "")
+            : datafile.replace(regionEntry, "\"region\": \"" + region + "\",");
+        ProjectConfig config = new DatafileProjectConfig.Builder().withDatafile(datafile).build();
+        assertEquals(region == null ? "US" : region, config.getRegion());
+        return config;
+    }
+
+    private Bucketer bucketerPlacingUserInCmabTraffic(Experiment cmabExperiment) {
+        Bucketer bucketer = spy(new Bucketer());
+        doReturn(DecisionResponse.responseNoReasons(new Variation("$", "$")))
+            .when(bucketer).bucket(eq(cmabExperiment), anyString(), any(ProjectConfig.class), eq(DecisionPath.WITH_CMAB));
+        return bucketer;
+    }
+
+    private static String unsupportedRegionReason(String region) {
+        return String.format("Region %s is not supported for CMAB experiment %s.", region, REGION_CMAB_EXPERIMENT_KEY);
+    }
+
+    @Test
+    public void getVariationRegionCmabWithUnsupportedRegionSkipsCmabService() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("APAC");
+        Experiment experiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        assertTrue(experiment.getCmab().isUseRegion());
+        DecisionService decisionService = new DecisionService(
+            bucketerPlacingUserInCmabTraffic(experiment), mockErrorHandler, null, mockCmabService);
+
+        DecisionResponse<Variation> result = decisionService.getVariation(
+            experiment,
+            optimizely.createUserContext(genericUserId, Collections.emptyMap()),
+            config
+        );
+
+        assertNull(result.getResult());
+        assertFalse("Unsupported region must not be reported as a decision error", result.isError());
+        assertNull(result.getCmabUuid());
+        assertTrue(result.getReasons().toReport().contains(unsupportedRegionReason("APAC")));
+        verify(mockCmabService, never()).getDecision(any(), any(), any(), any());
+        logbackVerifier.expectMessage(Level.ERROR, unsupportedRegionReason("APAC"));
+    }
+
+    @Test
+    public void getVariationRegionCmabWithUnsupportedRegionDoesNotSaveUserProfile() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("APAC");
+        Experiment experiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        UserProfileService mockUserProfileService = mock(UserProfileService.class);
+        when(mockUserProfileService.lookup(genericUserId)).thenReturn(null);
+        DecisionService decisionService = new DecisionService(
+            bucketerPlacingUserInCmabTraffic(experiment), mockErrorHandler, mockUserProfileService, mockCmabService);
+
+        DecisionResponse<Variation> result = decisionService.getVariation(
+            experiment,
+            optimizely.createUserContext(genericUserId, Collections.emptyMap()),
+            config
+        );
+
+        assertNull(result.getResult());
+        verify(mockUserProfileService, never()).save(anyMapOf(String.class, Object.class));
+        verify(mockCmabService, never()).getDecision(any(), any(), any(), any());
+    }
+
+    @Test
+    public void getVariationRegionCmabNotInCmabTrafficSkipsRegionCheck() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("APAC");
+        Experiment experiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        Bucketer mockBucketer = mock(Bucketer.class);
+        when(mockBucketer.bucket(any(Experiment.class), anyString(), any(ProjectConfig.class), any(DecisionPath.class)))
+            .thenReturn(DecisionResponse.nullNoReasons());
+        DecisionService decisionService = new DecisionService(mockBucketer, mockErrorHandler, null, mockCmabService);
+
+        DecisionResponse<Variation> result = decisionService.getVariation(
+            experiment,
+            optimizely.createUserContext(genericUserId, Collections.emptyMap()),
+            config
+        );
+
+        assertNull(result.getResult());
+        assertFalse(result.isError());
+        assertFalse(result.getReasons().toReport().contains(unsupportedRegionReason("APAC")));
+        verify(mockCmabService, never()).getDecision(any(), any(), any(), any());
+    }
+
+    @Test
+    public void getVariationRegionCmabWithEURegionUsesCmabService() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("EU");
+        Experiment experiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        Variation expectedVariation = experiment.getVariationKeyToVariationMap().get("region_variation_b");
+        when(mockCmabService.getDecision(any(), any(), any(), any()))
+            .thenReturn(new CmabDecision(expectedVariation.getId(), "uuid-eu"));
+        DecisionService decisionService = new DecisionService(
+            bucketerPlacingUserInCmabTraffic(experiment), mockErrorHandler, null, mockCmabService);
+
+        DecisionResponse<Variation> result = decisionService.getVariation(
+            experiment,
+            optimizely.createUserContext(genericUserId, Collections.emptyMap()),
+            config
+        );
+
+        assertEquals(expectedVariation, result.getResult());
+        assertEquals("uuid-eu", result.getCmabUuid());
+        assertFalse(result.isError());
+        verify(mockCmabService, times(1)).getDecision(eq(config), any(OptimizelyUserContext.class), eq(experiment.getId()), any(List.class));
+    }
+
+    @Test
+    public void getVariationRegionCmabWithLowercaseRegionUsesCmabService() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("eu");
+        Experiment experiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        Variation expectedVariation = experiment.getVariations().get(0);
+        when(mockCmabService.getDecision(any(), any(), any(), any()))
+            .thenReturn(new CmabDecision(expectedVariation.getId(), "uuid-eu"));
+        DecisionService decisionService = new DecisionService(
+            bucketerPlacingUserInCmabTraffic(experiment), mockErrorHandler, null, mockCmabService);
+
+        DecisionResponse<Variation> result = decisionService.getVariation(
+            experiment,
+            optimizely.createUserContext(genericUserId, Collections.emptyMap()),
+            config
+        );
+
+        assertEquals(expectedVariation, result.getResult());
+        verify(mockCmabService, times(1)).getDecision(any(), any(), any(), any());
+    }
+
+    @Test
+    public void getVariationRegionCmabWithoutDatafileRegionUsesCmabService() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig(null);
+        Experiment experiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        Variation expectedVariation = experiment.getVariations().get(0);
+        when(mockCmabService.getDecision(any(), any(), any(), any()))
+            .thenReturn(new CmabDecision(expectedVariation.getId(), "uuid-us"));
+        DecisionService decisionService = new DecisionService(
+            bucketerPlacingUserInCmabTraffic(experiment), mockErrorHandler, null, mockCmabService);
+
+        DecisionResponse<Variation> result = decisionService.getVariation(
+            experiment,
+            optimizely.createUserContext(genericUserId, Collections.emptyMap()),
+            config
+        );
+
+        assertEquals(expectedVariation, result.getResult());
+        verify(mockCmabService, times(1)).getDecision(any(), any(), any(), any());
+    }
+
+    @Test
+    public void getVariationLegacyCmabWithUnsupportedRegionUsesCmabService() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("APAC");
+        Experiment experiment = config.getExperimentKeyMapping().get("exp_legacy_cmab");
+        assertFalse(experiment.getCmab().isUseRegion());
+        Variation expectedVariation = experiment.getVariations().get(1);
+        when(mockCmabService.getDecision(any(), any(), any(), any()))
+            .thenReturn(new CmabDecision(expectedVariation.getId(), "uuid-legacy"));
+        DecisionService decisionService = new DecisionService(
+            bucketerPlacingUserInCmabTraffic(experiment), mockErrorHandler, null, mockCmabService);
+
+        DecisionResponse<Variation> result = decisionService.getVariation(
+            experiment,
+            optimizely.createUserContext(genericUserId, Collections.emptyMap()),
+            config
+        );
+
+        assertEquals(expectedVariation, result.getResult());
+        assertEquals("uuid-legacy", result.getCmabUuid());
+        assertFalse(result.getReasons().toReport().contains(
+            String.format("Region APAC is not supported for CMAB experiment %s.", experiment.getKey())));
+        verify(mockCmabService, times(1)).getDecision(eq(config), any(OptimizelyUserContext.class), eq(experiment.getId()), any(List.class));
+    }
+
+    @Test
+    public void getVariationForFeatureRegionCmabWithUnsupportedRegionFallsThroughToNextExperimentRule() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("APAC");
+        Experiment regionCmabExperiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        Experiment nextExperiment = config.getExperimentKeyMapping().get("exp_without_cmab");
+        DecisionService decisionService = new DecisionService(
+            bucketerPlacingUserInCmabTraffic(regionCmabExperiment), mockErrorHandler, null, mockCmabService);
+
+        DecisionResponse<FeatureDecision> response = decisionService.getVariationForFeature(
+            config.getFeatureKeyMapping().get(REGION_CMAB_FEATURE_KEY),
+            optimizely.createUserContext(genericUserId, Collections.emptyMap()),
+            config
+        );
+
+        FeatureDecision featureDecision = response.getResult();
+        assertNotNull(featureDecision);
+        assertFalse(response.isError());
+        assertEquals(nextExperiment, featureDecision.experiment);
+        assertEquals("plain_variation", featureDecision.variation.getKey());
+        assertEquals(FeatureDecision.DecisionSource.FEATURE_TEST, featureDecision.decisionSource);
+        assertTrue(response.getReasons().toReport().contains(unsupportedRegionReason("APAC")));
+        verify(mockCmabService, never()).getDecision(any(), any(), any(), any());
+    }
+
+    @Test
+    public void getVariationForFeatureRegionCmabWithUnsupportedRegionFallsThroughToRollout() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("APAC");
+        Experiment regionCmabExperiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        FeatureFlag configuredFlag = config.getFeatureKeyMapping().get(REGION_CMAB_FEATURE_KEY);
+        FeatureFlag regionCmabOnlyFlag = new FeatureFlag(
+            configuredFlag.getId(),
+            configuredFlag.getKey(),
+            configuredFlag.getRolloutId(),
+            Collections.singletonList(regionCmabExperiment.getId()),
+            Collections.emptyList()
+        );
+        DecisionService decisionService = new DecisionService(
+            bucketerPlacingUserInCmabTraffic(regionCmabExperiment), mockErrorHandler, null, mockCmabService);
+
+        DecisionResponse<FeatureDecision> response = decisionService.getVariationForFeature(
+            regionCmabOnlyFlag,
+            optimizely.createUserContext(genericUserId, Collections.emptyMap()),
+            config
+        );
+
+        FeatureDecision featureDecision = response.getResult();
+        assertNotNull(featureDecision);
+        assertFalse(response.isError());
+        assertEquals(FeatureDecision.DecisionSource.ROLLOUT, featureDecision.decisionSource);
+        assertEquals("region_cmab_everyone_else", featureDecision.experiment.getKey());
+        assertEquals("rollout_variation", featureDecision.variation.getKey());
+        verify(mockCmabService, never()).getDecision(any(), any(), any(), any());
+    }
+
+    @Test
+    public void getVariationForFeatureRegionCmabForcedDecisionWinsOverUnsupportedRegion() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("APAC");
+        Experiment regionCmabExperiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        Bucketer bucketer = bucketerPlacingUserInCmabTraffic(regionCmabExperiment);
+        DecisionService decisionService = new DecisionService(bucketer, mockErrorHandler, null, mockCmabService);
+        OptimizelyUserContext userContext = optimizely.createUserContext(genericUserId, Collections.emptyMap());
+        userContext.setForcedDecision(
+            new OptimizelyDecisionContext(REGION_CMAB_FEATURE_KEY, REGION_CMAB_EXPERIMENT_KEY),
+            new OptimizelyForcedDecision("region_variation_b")
+        );
+
+        DecisionResponse<FeatureDecision> response = decisionService.getVariationForFeature(
+            config.getFeatureKeyMapping().get(REGION_CMAB_FEATURE_KEY),
+            userContext,
+            config
+        );
+
+        FeatureDecision featureDecision = response.getResult();
+        assertNotNull(featureDecision);
+        assertEquals(regionCmabExperiment, featureDecision.experiment);
+        assertEquals("region_variation_b", featureDecision.variation.getKey());
+        assertEquals(FeatureDecision.DecisionSource.FEATURE_TEST, featureDecision.decisionSource);
+        assertFalse(response.getReasons().toReport().contains(unsupportedRegionReason("APAC")));
+        verify(mockCmabService, never()).getDecision(any(), any(), any(), any());
+        verify(bucketer, never()).bucket(eq(regionCmabExperiment), anyString(), any(ProjectConfig.class), any(DecisionPath.class));
+    }
+
+    @Test
+    public void getVariationRegionCmabWhitelistedUserWinsOverUnsupportedRegion() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("APAC");
+        Experiment regionCmabExperiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        Experiment whitelistedRegionCmabExperiment = new Experiment(
+            regionCmabExperiment.getId(),
+            regionCmabExperiment.getKey(),
+            regionCmabExperiment.getStatus(),
+            regionCmabExperiment.getLayerId(),
+            regionCmabExperiment.getAudienceIds(),
+            regionCmabExperiment.getAudienceConditions(),
+            regionCmabExperiment.getVariations(),
+            Collections.singletonMap(whitelistedUserId, "region_variation_a"),
+            regionCmabExperiment.getTrafficAllocation(),
+            regionCmabExperiment.getCmab()
+        );
+        assertTrue(whitelistedRegionCmabExperiment.getCmab().isUseRegion());
+        DecisionService decisionService = new DecisionService(new Bucketer(), mockErrorHandler, null, mockCmabService);
+
+        DecisionResponse<Variation> result = decisionService.getVariation(
+            whitelistedRegionCmabExperiment,
+            optimizely.createUserContext(whitelistedUserId, Collections.emptyMap()),
+            config
+        );
+
+        assertEquals("region_variation_a", result.getResult().getKey());
+        assertFalse(result.getReasons().toReport().contains(unsupportedRegionReason("APAC")));
+        verify(mockCmabService, never()).getDecision(any(), any(), any(), any());
+    }
+
+    @Test
+    public void getVariationRegionCmabForcedVariationWinsOverUnsupportedRegion() throws Exception {
+        ProjectConfig config = cmabRegionProjectConfig("APAC");
+        Experiment regionCmabExperiment = config.getExperimentKeyMapping().get(REGION_CMAB_EXPERIMENT_KEY);
+        DecisionService decisionService = new DecisionService(new Bucketer(), mockErrorHandler, null, mockCmabService);
+        decisionService.setForcedVariation(regionCmabExperiment, genericUserId, "region_variation_b");
+
+        DecisionResponse<Variation> result = decisionService.getVariation(
+            regionCmabExperiment,
+            optimizely.createUserContext(genericUserId, Collections.emptyMap()),
+            config
+        );
+
+        assertEquals("region_variation_b", result.getResult().getKey());
+        assertFalse(result.getReasons().toReport().contains(unsupportedRegionReason("APAC")));
+        verify(mockCmabService, never()).getDecision(any(), any(), any(), any());
+    }
+
     //========= evaluateLocalHoldouts tests =========/
 
     @Test

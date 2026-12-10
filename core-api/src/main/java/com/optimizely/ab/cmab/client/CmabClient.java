@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,6 +17,8 @@ package com.optimizely.ab.cmab.client;
 
 import java.util.Map;
 
+import javax.annotation.Nullable;
+
 public interface CmabClient {
     /**
      * Fetches a decision from the CMAB prediction service.
@@ -28,4 +30,20 @@ public interface CmabClient {
      * @return CompletableFuture containing the variation ID as a String
      */
     String fetchDecision(String ruleId, String userId, Map<String, Object> attributes, String cmabUuid);
+
+    /**
+     * Fetches a decision from the CMAB prediction service of the given region.
+     * Implementations that do not support regions ignore the region and use
+     * {@link #fetchDecision(String, String, Map, String)}.
+     *
+     * @param ruleId     The rule/experiment ID
+     * @param userId     The user ID
+     * @param attributes User attributes
+     * @param cmabUuid   The CMAB UUID
+     * @param region     The datafile region the experiment runs in (e.g. "US", "EU"); null means the default (US) region
+     * @return The variation ID as a String
+     */
+    default String fetchDecision(String ruleId, String userId, Map<String, Object> attributes, String cmabUuid, @Nullable String region) {
+        return fetchDecision(ruleId, userId, attributes, cmabUuid);
+    }
 }

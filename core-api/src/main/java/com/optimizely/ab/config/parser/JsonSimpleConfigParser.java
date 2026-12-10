@@ -113,8 +113,9 @@ final public class JsonSimpleConfigParser implements ConfigParser {
             }
 
             String region = "US"; // Default to US
-            if (rootObject.containsKey("region")) {
-                String regionString = (String) rootObject.get("region");
+            Object regionObject = rootObject.get("region");
+            if (regionObject != null) {
+                region = (String) regionObject;
             }
 
             return new DatafileProjectConfig(
@@ -190,14 +191,9 @@ final public class JsonSimpleConfigParser implements ConfigParser {
             List<TrafficAllocation> trafficAllocations =
                 parseTrafficAllocation((JSONArray) experimentObject.get("trafficAllocation"));
 
-            // Add cmab parsing
-            Cmab cmab = null;
-            if (experimentObject.containsKey("cmab")) {
-                JSONObject cmabObject = (JSONObject) experimentObject.get("cmab");
-                if (cmabObject != null) {
-                    cmab = parseCmab(cmabObject);
-                }
-            }
+            Cmab cmab = Cmab.resolve(
+                parseCmab((JSONObject) experimentObject.get("cmab")),
+                parseCmab((JSONObject) experimentObject.get("regionCmab")));
 
             // Parse type field
             String type = null;

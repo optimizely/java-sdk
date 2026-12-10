@@ -20,7 +20,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
+
+import javax.annotation.Nullable;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -70,11 +73,12 @@ public class DefaultCmabService implements CmabService {
         ReentrantLock lock = locks[lockIndex];
         lock.lock();
         try {
-            Map<String, Object> filteredAttributes = filterAttributes(projectConfig, userContext, ruleId);
+            Experiment experiment = projectConfig.getExperimentIdMapping().get(ruleId);
+            Map<String, Object> filteredAttributes = filterAttributes(projectConfig, userContext, experiment, ruleId);
 
             if (options.contains(OptimizelyDecideOption.IGNORE_CMAB_CACHE)) {
                 logger.debug("Ignoring CMAB cache for user '{}' and rule '{}'", userId, ruleId);
-                return fetchDecision(ruleId, userId, filteredAttributes);
+                return fetchDecision(projectConfig, experiment, ruleId, userId, filteredAttributes);
             }
 
             if (options.contains(OptimizelyDecideOption.RESET_CMAB_CACHE)) {
@@ -104,7 +108,7 @@ public class DefaultCmabService implements CmabService {
                 logger.debug("CMAB cache miss for user '{}' and rule '{}'", userId, ruleId);
             }
 
-            CmabDecision cmabDecision = fetchDecision(ruleId, userId, filteredAttributes);
+            CmabDecision cmabDecision = fetchDecision(projectConfig, experiment, ruleId, userId, filteredAttributes);
             logger.debug("CMAB decision is {}", cmabDecision);
 
             cmabCache.save(cacheKey, new CmabCacheValue(attributesHash, cmabDecision.getVariationId(), cmabDecision.getCmabUuid()));
@@ -115,18 +119,32 @@ public class DefaultCmabService implements CmabService {
         }
     }
 
-    private CmabDecision fetchDecision(String ruleId, String userId, Map<String, Object> attributes) {
-        String cmabUuid = java.util.UUID.randomUUID().toString();
-        String variationId = cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid);
+    private CmabDecision fetchDecision(ProjectConfig projectConfig,
+                                       @Nullable Experiment experiment,
+                                       String ruleId,
+                                       String userId,
+                                       Map<String, Object> attributes) {
+        String cmabUuid = UUID.randomUUID().toString();
+        String variationId;
+        if (usesRegion(experiment)) {
+            variationId = cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid, projectConfig.getRegion());
+        } else {
+            variationId = cmabClient.fetchDecision(ruleId, userId, attributes, cmabUuid);
+        }
         return new CmabDecision(variationId, cmabUuid);
     }
 
-    private Map<String, Object> filterAttributes(ProjectConfig projectConfig, OptimizelyUserContext userContext, String ruleId) {
+    private static boolean usesRegion(@Nullable Experiment experiment) {
+        return experiment != null && experiment.getCmab() != null && experiment.getCmab().isUseRegion();
+    }
+
+    private Map<String, Object> filterAttributes(ProjectConfig projectConfig,
+                                                 OptimizelyUserContext userContext,
+                                                 @Nullable Experiment experiment,
+                                                 String ruleId) {
         Map<String, Object> userAttributes = userContext.getAttributes();
         Map<String, Object> filteredAttributes = new HashMap<>();
 
-        // Get experiment by rule ID
-        Experiment experiment = projectConfig.getExperimentIdMapping().get(ruleId);
         if (experiment == null) {
             logger.debug("Experiment not found for rule ID: {}", ruleId);
             return filteredAttributes;

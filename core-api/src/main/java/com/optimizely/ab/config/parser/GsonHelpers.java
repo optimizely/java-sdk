@@ -134,6 +134,17 @@ final class GsonHelpers {
         return new Cmab(attributeIds, trafficAllocation);
     }
 
+    private static Cmab parseCmabField(JsonObject experimentJson, String fieldName, JsonDeserializationContext context) {
+        if (!experimentJson.has(fieldName)) {
+            return null;
+        }
+        JsonElement cmabElement = experimentJson.get(fieldName);
+        if (cmabElement.isJsonNull()) {
+            return null;
+        }
+        return parseCmab(cmabElement.getAsJsonObject(), context);
+    }
+
     static Experiment parseExperiment(JsonObject experimentJson, String groupId, JsonDeserializationContext context) {
         String id = experimentJson.get("id").getAsString();
         String key = experimentJson.get("key").getAsString();
@@ -159,14 +170,9 @@ final class GsonHelpers {
         List<TrafficAllocation> trafficAllocations =
             parseTrafficAllocation(experimentJson.getAsJsonArray("trafficAllocation"));
 
-        Cmab cmab = null;
-        if (experimentJson.has("cmab")) {
-            JsonElement cmabElement = experimentJson.get("cmab");
-            if (!cmabElement.isJsonNull()) {
-                JsonObject cmabJson = cmabElement.getAsJsonObject();
-                cmab = parseCmab(cmabJson, context);
-            }
-        }
+        Cmab cmab = Cmab.resolve(
+            parseCmabField(experimentJson, "cmab", context),
+            parseCmabField(experimentJson, "regionCmab", context));
 
         String type = null;
         if (experimentJson.has("type")) {

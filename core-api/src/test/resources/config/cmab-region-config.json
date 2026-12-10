@@ -1,0 +1,285 @@
+{
+  "version": "4",
+  "region": "EU",
+  "sendFlagDecisions": true,
+  "rollouts": [
+    {
+      "experiments": [
+        {
+          "audienceIds": [],
+          "forcedVariations": {},
+          "id": "20530000101",
+          "key": "region_cmab_everyone_else",
+          "layerId": "20530000100",
+          "status": "Running",
+          "trafficAllocation": [
+            {
+              "endOfRange": 10000,
+              "entityId": "20530000102"
+            }
+          ],
+          "variations": [
+            {
+              "featureEnabled": true,
+              "id": "20530000102",
+              "key": "rollout_variation",
+              "variables": []
+            }
+          ]
+        }
+      ],
+      "id": "20530000100"
+    }
+  ],
+  "anonymizeIP": true,
+  "botFiltering": true,
+  "projectId": "20530000001",
+  "variables": [],
+  "featureFlags": [
+    {
+      "experimentIds": ["20530000020", "20530000040"],
+      "id": "20530000200",
+      "key": "region_cmab_feature",
+      "rolloutId": "20530000100",
+      "variables": []
+    }
+  ],
+  "experiments": [
+    {
+      "status": "Running",
+      "key": "exp_legacy_cmab",
+      "layerId": "20530000011",
+      "trafficAllocation": [
+        {
+          "entityId": "20530000012",
+          "endOfRange": 10000
+        }
+      ],
+      "audienceIds": [],
+      "variations": [
+        {
+          "variables": [],
+          "featureEnabled": true,
+          "id": "20530000012",
+          "key": "legacy_variation_a"
+        },
+        {
+          "variables": [],
+          "featureEnabled": true,
+          "id": "20530000013",
+          "key": "legacy_variation_b"
+        }
+      ],
+      "forcedVariations": {},
+      "id": "20530000010",
+      "cmab": {
+        "attributeIds": ["20530000301", "20530000302"],
+        "trafficAllocation": 4000
+      }
+    },
+    {
+      "status": "Running",
+      "key": "exp_region_cmab",
+      "layerId": "20530000021",
+      "trafficAllocation": [
+        {
+          "entityId": "20530000022",
+          "endOfRange": 10000
+        }
+      ],
+      "audienceIds": [],
+      "variations": [
+        {
+          "variables": [],
+          "featureEnabled": true,
+          "id": "20530000022",
+          "key": "region_variation_a"
+        },
+        {
+          "variables": [],
+          "featureEnabled": true,
+          "id": "20530000023",
+          "key": "region_variation_b"
+        }
+      ],
+      "forcedVariations": {},
+      "id": "20530000020",
+      "regionCmab": {
+        "attributeIds": ["20530000301"],
+        "trafficAllocation": 5000
+      }
+    },
+    {
+      "status": "Running",
+      "key": "exp_both_cmab",
+      "layerId": "20530000031",
+      "trafficAllocation": [
+        {
+          "entityId": "20530000032",
+          "endOfRange": 10000
+        }
+      ],
+      "audienceIds": [],
+      "variations": [
+        {
+          "variables": [],
+          "featureEnabled": true,
+          "id": "20530000032",
+          "key": "both_variation_a"
+        }
+      ],
+      "forcedVariations": {},
+      "id": "20530000030",
+      "cmab": {
+        "attributeIds": ["20530000301"],
+        "trafficAllocation": 1000
+      },
+      "regionCmab": {
+        "attributeIds": ["20530000302"],
+        "trafficAllocation": 9000
+      }
+    },
+    {
+      "status": "Running",
+      "key": "exp_without_cmab",
+      "layerId": "20530000041",
+      "trafficAllocation": [
+        {
+          "entityId": "20530000042",
+          "endOfRange": 10000
+        }
+      ],
+      "audienceIds": [],
+      "variations": [
+        {
+          "variables": [],
+          "featureEnabled": true,
+          "id": "20530000042",
+          "key": "plain_variation"
+        }
+      ],
+      "forcedVariations": {},
+      "id": "20530000040"
+    },
+    {
+      "status": "Running",
+      "key": "exp_null_region_cmab",
+      "layerId": "20530000051",
+      "trafficAllocation": [
+        {
+          "entityId": "20530000052",
+          "endOfRange": 10000
+        }
+      ],
+      "audienceIds": [],
+      "variations": [
+        {
+          "variables": [],
+          "featureEnabled": true,
+          "id": "20530000052",
+          "key": "null_region_variation"
+        }
+      ],
+      "forcedVariations": {},
+      "id": "20530000050",
+      "cmab": {
+        "attributeIds": ["20530000302"],
+        "trafficAllocation": 3000
+      },
+      "regionCmab": null
+    },
+    {
+      "status": "Running",
+      "key": "exp_cmab_with_use_region_key",
+      "layerId": "20530000061",
+      "trafficAllocation": [
+        {
+          "entityId": "20530000062",
+          "endOfRange": 10000
+        }
+      ],
+      "audienceIds": [],
+      "variations": [
+        {
+          "variables": [],
+          "featureEnabled": true,
+          "id": "20530000062",
+          "key": "use_region_key_variation"
+        }
+      ],
+      "forcedVariations": {},
+      "id": "20530000060",
+      "cmab": {
+        "attributeIds": ["20530000301"],
+        "trafficAllocation": 2000,
+        "useRegion": true
+      }
+    }
+  ],
+  "audiences": [
+    {
+      "id": "20530000401",
+      "conditions": "[\"and\", [\"or\", [\"or\", {\"match\": \"exact\", \"name\": \"country\", \"type\": \"custom_attribute\", \"value\": \"DE\"}]]]",
+      "name": "germany"
+    }
+  ],
+  "groups": [
+    {
+      "policy": "random",
+      "trafficAllocation": [
+        {
+          "entityId": "20530000070",
+          "endOfRange": 10000
+        }
+      ],
+      "experiments": [
+        {
+          "status": "Running",
+          "key": "group_exp_region_cmab",
+          "layerId": "20530000071",
+          "trafficAllocation": [
+            {
+              "entityId": "20530000072",
+              "endOfRange": 10000
+            }
+          ],
+          "audienceIds": [],
+          "variations": [
+            {
+              "variables": [],
+              "featureEnabled": true,
+              "id": "20530000072",
+              "key": "group_region_variation"
+            }
+          ],
+          "forcedVariations": {},
+          "id": "20530000070",
+          "regionCmab": {
+            "attributeIds": ["20530000302"],
+            "trafficAllocation": 6000
+          }
+        }
+      ],
+      "id": "20530000500"
+    }
+  ],
+  "attributes": [
+    {
+      "id": "20530000301",
+      "key": "country"
+    },
+    {
+      "id": "20530000302",
+      "key": "age"
+    }
+  ],
+  "accountId": "20530000002",
+  "events": [
+    {
+      "experimentIds": ["20530000040"],
+      "id": "20530000601",
+      "key": "purchase"
+    }
+  ],
+  "revision": "7"
+}
