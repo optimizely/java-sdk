@@ -29,6 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -130,6 +131,39 @@ public class EventFactory {
             .build();
     }
 
+    /**
+     * Event tags holding non-finite numbers (NaN, Infinity) can not be represented in JSON and make
+     * strict serializers throw for the whole batch, so they are left out of the event.
+     *
+     * @param tags The event tags
+     * @return The event tags without non-finite numeric values
+     */
+    private static Map<String, ?> removeNonFiniteTags(Map<String, ?> tags) {
+        if (tags == null) {
+            return null;
+        }
+
+        Map<String, Object> filteredTags = null;
+        for (Map.Entry<String, ?> entry : tags.entrySet()) {
+            Object value = entry.getValue();
+            if (!(value instanceof Double || value instanceof Float)) {
+                continue;
+            }
+
+            double doubleValue = ((Number) value).doubleValue();
+            if (Double.isNaN(doubleValue) || Double.isInfinite(doubleValue)) {
+                logger.warn("Event tag \"{}\" has a non-finite value \"{}\" and will be omitted from the event.",
+                    entry.getKey(), value);
+                if (filteredTags == null) {
+                    filteredTags = new HashMap<String, Object>(tags);
+                }
+                filteredTags.remove(entry.getKey());
+            }
+        }
+
+        return filteredTags == null ? tags : filteredTags;
+    }
+
     private static Visitor createVisitor(ConversionEvent conversionEvent) {
         if (conversionEvent == null) {
             return null;
@@ -143,7 +177,7 @@ public class EventFactory {
             .setEntityId(conversionEvent.getEventId())
             .setKey(conversionEvent.getEventKey())
             .setRevenue(conversionEvent.getRevenue())
-            .setTags(conversionEvent.getTags())
+            .setTags(removeNonFiniteTags(conversionEvent.getTags()))
             .setType(conversionEvent.getEventKey())
             .setValue(conversionEvent.getValue())
             .build();
