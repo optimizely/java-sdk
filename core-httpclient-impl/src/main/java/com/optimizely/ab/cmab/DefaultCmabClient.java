@@ -19,8 +19,6 @@ import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.util.Map;
 
-import javax.annotation.Nullable;
-
 import org.apache.http.ParseException;
 import org.apache.http.StatusLine;
 import org.apache.http.client.methods.CloseableHttpResponse;
@@ -81,7 +79,7 @@ public class DefaultCmabClient implements CmabClient {
     }
 
     @Override
-    public String fetchDecision(String ruleId, String userId, Map<String, Object> attributes, String cmabUuid, @Nullable String region) {
+    public String fetchDecision(String ruleId, String userId, Map<String, Object> attributes, String cmabUuid, String region) {
         String endpoint = cmabEndpoint != null ? cmabEndpoint : CmabClientHelper.getPredictionEndpointForRegion(region);
         String url = String.format(endpoint, ruleId);
         String requestBody = CmabClientHelper.buildRequestJson(userId, ruleId, attributes, cmabUuid);

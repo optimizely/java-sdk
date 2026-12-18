@@ -19,8 +19,6 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import javax.annotation.Nullable;
-
 public class CmabClientHelper {
     public static final String CMAB_PREDICTION_ENDPOINT = "https://prediction.cmab.optimizely.com/predict/%s";
     public static final String CMAB_PREDICTION_ENDPOINT_EU = "https://eu.prediction.cmab.optimizely.com/predict/%s";
@@ -112,7 +110,7 @@ public class CmabClientHelper {
      * @param region datafile region; null means the region is not specified
      * @return true if the region is null, US or EU (case-insensitive)
      */
-    public static boolean isSupportedRegion(@Nullable String region) {
+    public static boolean isSupportedRegion(String region) {
         return region == null || REGION_US.equalsIgnoreCase(region) || REGION_EU.equalsIgnoreCase(region);
     }
 
@@ -120,7 +118,7 @@ public class CmabClientHelper {
      * @param region datafile region (case-insensitive)
      * @return the prediction endpoint for the region, or {@link #CMAB_PREDICTION_ENDPOINT} if the region is null or unknown
      */
-    public static String getPredictionEndpointForRegion(@Nullable String region) {
+    public static String getPredictionEndpointForRegion(String region) {
         if (REGION_EU.equalsIgnoreCase(region)) {
             return CMAB_PREDICTION_ENDPOINT_EU;
         }
