@@ -39,6 +39,7 @@ import org.slf4j.Logger;
 
 import com.optimizely.ab.OptimizelyUserContext;
 import com.optimizely.ab.cmab.client.CmabClient;
+import com.optimizely.ab.cmab.client.RegionNotSupportedException;
 import com.optimizely.ab.cmab.service.CmabCacheValue;
 import com.optimizely.ab.cmab.service.CmabDecision;
 import com.optimizely.ab.cmab.service.DefaultCmabService;
@@ -393,6 +394,24 @@ public class DefaultCmabServiceTest {
     }
 
     @Test
+    public void testRegionCmabWithClientLackingRegionSupportThrowsWithoutCaching() {
+        when(mockCmab.isUseRegion()).thenReturn(true);
+        when(mockProjectConfig.getRegion()).thenReturn("EU");
+        when(mockCmabCache.lookup("7-user123-exp1")).thenReturn(null);
+        CmabClient nonRegionalClient = (ruleId, userId, attributes, cmabUuid) -> "varA";
+        DefaultCmabService service = new DefaultCmabService(nonRegionalClient, mockCmabCache, mockLogger);
+
+        try {
+            service.getDecision(mockProjectConfig, mockUserContext, "exp1", Collections.emptyList());
+            fail("Expected RegionNotSupportedException");
+        } catch (RegionNotSupportedException e) {
+            assertTrue(e.getMessage().contains("region \"EU\""));
+        }
+
+        verify(mockCmabCache, never()).save(anyString(), any(CmabCacheValue.class));
+    }
+
+    @Test
     public void testRegionCmabFetchesWithConfigRegionWhenIgnoringCache() {
         when(mockCmab.isUseRegion()).thenReturn(true);
         when(mockProjectConfig.getRegion()).thenReturn("EU");
@@ -517,7 +536,7 @@ public class DefaultCmabServiceTest {
     }
 
     @Test
-    public void testRegionCmabWithClientImplementingOnlyDefaultFetchUsesDefaultFetch() {
+    public void testRegionCmabWithClientLackingRegionSupportThrowsWhenIgnoringCache() {
         final List<String> requestedRuleIds = new ArrayList<>();
         CmabClient clientWithoutRegionSupport = (ruleId, userId, attributes, cmabUuid) -> {
             requestedRuleIds.add(ruleId);
@@ -528,10 +547,14 @@ public class DefaultCmabServiceTest {
         when(mockProjectConfig.getRegion()).thenReturn("EU");
 
         List<OptimizelyDecideOption> options = Arrays.asList(OptimizelyDecideOption.IGNORE_CMAB_CACHE);
-        CmabDecision decision = serviceWithLegacyClient.getDecision(mockProjectConfig, mockUserContext, "exp1", options);
+        try {
+            serviceWithLegacyClient.getDecision(mockProjectConfig, mockUserContext, "exp1", options);
+            fail("Expected RegionNotSupportedException");
+        } catch (RegionNotSupportedException expected) {
+        }
 
-        assertEquals("varLegacy", decision.getVariationId());
-        assertEquals(Collections.singletonList("exp1"), requestedRuleIds);
+        assertTrue(requestedRuleIds.isEmpty());
+        verify(mockCmabCache, never()).save(anyString(), any(CmabCacheValue.class));
     }
 
     @Test
