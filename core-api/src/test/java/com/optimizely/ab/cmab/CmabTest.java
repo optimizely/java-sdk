@@ -1,6 +1,6 @@
 /*
  *
- *    Copyright 2025 Optimizely and contributors
+ *    Copyright 2025-2026 Optimizely and contributors
  *
  *    Licensed under the Apache License, Version 2.0 (the "License");
  *    you may not use this file except in compliance with the License.
@@ -21,11 +21,14 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.optimizely.ab.config.Cmab;
 
 /**
@@ -172,5 +175,78 @@ public class CmabTest {
         assertTrue("Should contain first attribute ID", cmab.getAttributeIds().contains("808797688"));
         assertTrue("Should contain second attribute ID", cmab.getAttributeIds().contains("808797689"));
         assertTrue("Should contain third attribute ID", cmab.getAttributeIds().contains("10401066117"));
+    }
+
+    @Test
+    public void testTwoArgConstructorDoesNotUseRegion() {
+        Cmab cmab = new Cmab(Arrays.asList("attr1"), 4000);
+
+        assertFalse("2-arg constructor should default useRegion to false", cmab.isUseRegion());
+    }
+
+    @Test
+    public void testThreeArgConstructorWithUseRegion() {
+        List<String> attributeIds = Arrays.asList("attr1", "attr2");
+
+        Cmab cmab = new Cmab(attributeIds, 4000, true);
+
+        assertEquals(attributeIds, cmab.getAttributeIds());
+        assertEquals(4000, cmab.getTrafficAllocation());
+        assertTrue(cmab.isUseRegion());
+    }
+
+    @Test
+    public void testThreeArgConstructorWithoutUseRegion() {
+        List<String> attributeIds = Arrays.asList("attr1", "attr2");
+
+        Cmab cmab = new Cmab(attributeIds, 4000, false);
+
+        assertEquals(attributeIds, cmab.getAttributeIds());
+        assertEquals(4000, cmab.getTrafficAllocation());
+        assertFalse(cmab.isUseRegion());
+    }
+
+    @Test
+    public void testTwoArgConstructorEqualsThreeArgWithoutUseRegion() {
+        Cmab twoArg = new Cmab(Arrays.asList("attr1", "attr2"), 4000);
+        Cmab threeArg = new Cmab(Arrays.asList("attr1", "attr2"), 4000, false);
+
+        assertEquals(twoArg, threeArg);
+        assertEquals(twoArg.hashCode(), threeArg.hashCode());
+    }
+
+    @Test
+    public void testEqualsAndHashCodeWhenUseRegionDiffers() {
+        Cmab withoutRegion = new Cmab(Arrays.asList("attr1", "attr2"), 4000, false);
+        Cmab withRegion = new Cmab(Arrays.asList("attr1", "attr2"), 4000, true);
+
+        assertNotEquals("CMAB with different useRegion should not be equal", withoutRegion, withRegion);
+        assertNotEquals("CMAB with different useRegion should not be equal", withRegion, withoutRegion);
+        assertNotEquals("CMAB with different useRegion should have different hashCode",
+            withoutRegion.hashCode(), withRegion.hashCode());
+    }
+
+    @Test
+    public void testEqualsAndHashCodeWhenBothUseRegion() {
+        Cmab cmab1 = new Cmab(Arrays.asList("attr1", "attr2"), 4000, true);
+        Cmab cmab2 = new Cmab(Arrays.asList("attr1", "attr2"), 4000, true);
+
+        assertEquals(cmab1, cmab2);
+        assertEquals(cmab1.hashCode(), cmab2.hashCode());
+    }
+
+    @Test
+    public void testToStringIncludesUseRegion() {
+        assertTrue(new Cmab(Arrays.asList("attr1"), 4000, true).toString().contains("useRegion=true"));
+        assertTrue(new Cmab(Arrays.asList("attr1"), 4000).toString().contains("useRegion=false"));
+    }
+
+    @Test
+    public void testJacksonSerializationOmitsUseRegion() throws JsonProcessingException {
+        String json = new ObjectMapper().writeValueAsString(new Cmab(Arrays.asList("attr1"), 1, true));
+
+        assertTrue(json.contains("\"attributeIds\""));
+        assertTrue(json.contains("\"trafficAllocation\""));
+        assertFalse("useRegion should not be serialized: " + json, json.contains("useRegion"));
     }
 }

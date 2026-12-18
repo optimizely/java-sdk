@@ -25,10 +25,13 @@ import com.optimizely.ab.bucketing.UserProfileService;
 import com.optimizely.ab.bucketing.UserProfileUtils;
 import com.optimizely.ab.config.*;
 import com.optimizely.ab.config.parser.ConfigParseException;
+import com.optimizely.ab.cmab.client.CmabClient;
+import com.optimizely.ab.cmab.service.DefaultCmabService;
 import com.optimizely.ab.event.EventProcessor;
 import com.optimizely.ab.event.ForwardingEventProcessor;
 import com.optimizely.ab.event.internal.ImpressionEvent;
 import com.optimizely.ab.event.internal.payload.DecisionMetadata;
+import com.optimizely.ab.internal.DefaultLRUCache;
 import com.optimizely.ab.internal.LogbackVerifier;
 import com.optimizely.ab.notification.NotificationCenter;
 import com.optimizely.ab.odp.*;
@@ -2382,6 +2385,69 @@ public class OptimizelyUserContextTest {
         assertEquals("exp_2_on", decisions.get("lh_flag").getVariationKey());
         expectRuleImpression("5200000002", "5200000012", "lh_flag", "exp_rule_2", "feature-test", "exp_2_on", attrs);
         expectLocalHoldoutImpression("5300000001", "lh_exp_rule_1", "lh_flag", attrs);
+    }
+
+    private Optimizely createOptimizelyWithRegionCmab(String region, CmabClient cmabClient) throws Exception {
+        String datafile = Resources.toString(Resources.getResource("config/cmab-region-config.json"), Charsets.UTF_8)
+            .replace("\"region\": \"EU\"", "\"region\": \"" + region + "\"");
+        return new Optimizely.Builder()
+            .withDatafile(datafile)
+            .withEventProcessor(new ForwardingEventProcessor(eventHandler, null))
+            .withCmabService(new DefaultCmabService(cmabClient, new DefaultLRUCache<>()))
+            .build();
+    }
+
+    @Test
+    public void decide_regionCmabInEuRegion_fetchesCmabDecisionWithEuRegion() throws Exception {
+        CmabClient mockCmabClient = mock(CmabClient.class);
+        when(mockCmabClient.fetchDecision(eq("20390977001"), eq(userId), any(), anyString(), eq("EU")))
+            .thenReturn("20389729001");
+        Optimizely opt = createOptimizelyWithRegionCmab("EU", mockCmabClient);
+
+        OptimizelyDecision decision = opt.createUserContext(userId)
+            .decide("region_cmab_feature", Collections.singletonList(OptimizelyDecideOption.DISABLE_DECISION_EVENT));
+
+        assertEquals("region_cmab_variation_a", decision.getVariationKey());
+        assertEquals("exp_with_region_cmab", decision.getRuleKey());
+        verify(mockCmabClient, times(1)).fetchDecision(eq("20390977001"), eq(userId), any(), anyString(), eq("EU"));
+        verify(mockCmabClient, never()).fetchDecision(any(), any(), any(), any());
+    }
+
+    @Test
+    public void decide_regionCmabInUnsupportedRegion_skipsCmabAndServesRollout() throws Exception {
+        CmabClient mockCmabClient = mock(CmabClient.class);
+        Optimizely opt = createOptimizelyWithRegionCmab("AP", mockCmabClient);
+
+        OptimizelyDecision decision = opt.createUserContext(userId)
+            .decide("region_cmab_feature", Collections.singletonList(OptimizelyDecideOption.DISABLE_DECISION_EVENT));
+
+        assertTrue(decision.getEnabled());
+        assertEquals("region_cmab_rollout_variation", decision.getVariationKey());
+        assertEquals("region_cmab_everyone_else_rule", decision.getRuleKey());
+        assertTrue(decision.getReasons().contains(
+            "CMAB experiment \"exp_with_region_cmab\" is not supported in region \"AP\". Skipping CMAB decision."));
+        verify(mockCmabClient, never()).fetchDecision(any(), any(), any(), any());
+        verify(mockCmabClient, never()).fetchDecision(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    public void decide_regionCmabInUnsupportedRegion_forcedDecisionWinsWithoutCmabFetch() throws Exception {
+        CmabClient mockCmabClient = mock(CmabClient.class);
+        Optimizely opt = createOptimizelyWithRegionCmab("AP", mockCmabClient);
+        OptimizelyUserContext user = opt.createUserContext(userId);
+        user.setForcedDecision(new OptimizelyDecisionContext("region_cmab_feature", "exp_with_region_cmab"),
+            new OptimizelyForcedDecision("region_cmab_variation_b"));
+
+        OptimizelyDecision decision = user.decide("region_cmab_feature",
+            Collections.singletonList(OptimizelyDecideOption.DISABLE_DECISION_EVENT));
+
+        assertTrue(decision.getEnabled());
+        assertEquals("region_cmab_variation_b", decision.getVariationKey());
+        assertEquals("exp_with_region_cmab", decision.getRuleKey());
+        assertFalse(decision.getReasons().contains(
+            "CMAB experiment \"exp_with_region_cmab\" is not supported in region \"AP\". Skipping CMAB decision."));
+        verify(mockCmabClient, never()).fetchDecision(any(), any(), any(), any());
+        verify(mockCmabClient, never()).fetchDecision(any(), any(), any(), any(), any());
     }
 
 }

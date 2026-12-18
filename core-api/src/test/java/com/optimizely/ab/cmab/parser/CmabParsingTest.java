@@ -1,6 +1,6 @@
 /**
  *
- *    Copyright 2025 Optimizely and contributors
+ *    Copyright 2025-2026 Optimizely and contributors
  *
  *    Licensed under the Apache License, Version 2.0 (the "License");
  *    you may not use this file except in compliance with the License.
@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.Collection;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -67,6 +68,10 @@ public class CmabParsingTest {
 
     private String loadCmabDatafile() throws IOException {
         return Resources.toString(Resources.getResource("config/cmab-config.json"), Charsets.UTF_8);
+    }
+
+    private String loadCmabRegionDatafile() throws IOException {
+        return Resources.toString(Resources.getResource("config/cmab-region-config.json"), Charsets.UTF_8);
     }
 
     @Test
@@ -245,5 +250,151 @@ public class CmabParsingTest {
             1, expWithCmab.getAudienceIds().size());
         assertEquals("Experiment should have correct audience ID in " + parserName,
             "13389141123", expWithCmab.getAudienceIds().get(0));
+    }
+
+    @Test
+    public void testCmabExperimentsDoNotUseRegion() throws IOException, ConfigParseException {
+        ProjectConfig config = parser.parseProjectConfig(loadCmabDatafile());
+
+        assertFalse("exp_with_cmab should not use region in " + parserName,
+            config.getExperimentKeyMapping().get("exp_with_cmab").getCmab().isUseRegion());
+        assertFalse("exp_with_empty_cmab should not use region in " + parserName,
+            config.getExperimentKeyMapping().get("exp_with_empty_cmab").getCmab().isUseRegion());
+        assertFalse("group_exp_with_cmab should not use region in " + parserName,
+            config.getExperimentKeyMapping().get("group_exp_with_cmab").getCmab().isUseRegion());
+    }
+
+    @Test
+    public void testRegionDefaultsToUsWhenMissing() throws IOException, ConfigParseException {
+        ProjectConfig config = parser.parseProjectConfig(loadCmabDatafile());
+
+        assertEquals("Region should default to US in " + parserName, "US", config.getRegion());
+    }
+
+    @Test
+    public void testParseRegion() throws IOException, ConfigParseException {
+        ProjectConfig config = parser.parseProjectConfig(loadCmabRegionDatafile());
+
+        assertEquals("Region should be parsed from datafile in " + parserName, "EU", config.getRegion());
+    }
+
+    @Test
+    public void testNullRegionDefaultsToUs() throws IOException, ConfigParseException {
+        String datafile = loadCmabRegionDatafile().replace("\"region\": \"EU\"", "\"region\": null");
+        ProjectConfig config = parser.parseProjectConfig(datafile);
+
+        assertEquals("Null region should default to US in " + parserName, "US", config.getRegion());
+    }
+
+    @Test
+    public void testParseUnsupportedRegionIsPreserved() throws IOException, ConfigParseException {
+        String datafile = loadCmabRegionDatafile().replace("\"region\": \"EU\"", "\"region\": \"AP\"");
+        ProjectConfig config = parser.parseProjectConfig(datafile);
+
+        assertEquals("Unsupported region should not be replaced by the default in " + parserName,
+            "AP", config.getRegion());
+    }
+
+    @Test
+    public void testParseExperimentWithRegionCmabOnly() throws IOException, ConfigParseException {
+        ProjectConfig config = parser.parseProjectConfig(loadCmabRegionDatafile());
+
+        Experiment experiment = config.getExperimentKeyMapping().get("exp_with_region_cmab");
+        assertNotNull("Experiment 'exp_with_region_cmab' should exist in " + parserName, experiment);
+
+        Cmab cmab = experiment.getCmab();
+        assertNotNull("regionCmab should populate CMAB in " + parserName, cmab);
+        assertEquals("regionCmab attributeIds should be used in " + parserName,
+            Arrays.asList("20401066117"), cmab.getAttributeIds());
+        assertEquals("regionCmab trafficAllocation should be used in " + parserName,
+            10000, cmab.getTrafficAllocation());
+        assertTrue("regionCmab should use region in " + parserName, cmab.isUseRegion());
+    }
+
+    @Test
+    public void testParseExperimentWithCmabOnlyDoesNotUseRegion() throws IOException, ConfigParseException {
+        ProjectConfig config = parser.parseProjectConfig(loadCmabRegionDatafile());
+
+        Cmab cmab = config.getExperimentKeyMapping().get("exp_with_cmab_only").getCmab();
+        assertNotNull("CMAB should be populated in " + parserName, cmab);
+        assertEquals(Arrays.asList("20401066170"), cmab.getAttributeIds());
+        assertEquals(10000, cmab.getTrafficAllocation());
+        assertFalse("cmab should not use region even when datafile region is EU in " + parserName,
+            cmab.isUseRegion());
+    }
+
+    @Test
+    public void testStrayUseRegionInCmabIsIgnored() throws IOException, ConfigParseException {
+        String datafile = loadCmabRegionDatafile().replace("\"cmab\": {", "\"cmab\": {\"useRegion\": true, ");
+        assertTrue(datafile.contains("\"useRegion\": true"));
+        ProjectConfig config = parser.parseProjectConfig(datafile);
+
+        Cmab cmab = config.getExperimentKeyMapping().get("exp_with_cmab_only").getCmab();
+        assertNotNull("CMAB should be populated in " + parserName, cmab);
+        assertEquals(Arrays.asList("20401066170"), cmab.getAttributeIds());
+        assertFalse("Stray useRegion in cmab should be ignored in " + parserName, cmab.isUseRegion());
+        assertFalse("Stray useRegion in cmab should be ignored when regionCmab is null in " + parserName,
+            config.getExperimentKeyMapping().get("exp_with_null_region_cmab").getCmab().isUseRegion());
+    }
+
+    @Test
+    public void testParseExperimentWithBothCmabsPrefersRegionCmab() throws IOException, ConfigParseException {
+        ProjectConfig config = parser.parseProjectConfig(loadCmabRegionDatafile());
+
+        Cmab cmab = config.getExperimentKeyMapping().get("exp_with_both_cmabs").getCmab();
+        assertNotNull("CMAB should be populated in " + parserName, cmab);
+        assertEquals("regionCmab attributeIds should win in " + parserName,
+            Arrays.asList("20401066117", "20401066170"), cmab.getAttributeIds());
+        assertEquals("regionCmab trafficAllocation should win in " + parserName,
+            7500, cmab.getTrafficAllocation());
+        assertTrue("regionCmab should use region in " + parserName, cmab.isUseRegion());
+    }
+
+    @Test
+    public void testParseExperimentWithNullRegionCmabFallsBackToCmab() throws IOException, ConfigParseException {
+        ProjectConfig config = parser.parseProjectConfig(loadCmabRegionDatafile());
+
+        Cmab cmab = config.getExperimentKeyMapping().get("exp_with_null_region_cmab").getCmab();
+        assertNotNull("cmab should be used when regionCmab is null in " + parserName, cmab);
+        assertEquals(Arrays.asList("20401066117"), cmab.getAttributeIds());
+        assertEquals(5000, cmab.getTrafficAllocation());
+        assertFalse("cmab should not use region in " + parserName, cmab.isUseRegion());
+    }
+
+    @Test
+    public void testParseGroupExperimentWithRegionCmab() throws IOException, ConfigParseException {
+        ProjectConfig config = parser.parseProjectConfig(loadCmabRegionDatafile());
+
+        Group group = config.getGroupIdMapping().get("20142870001");
+        assertNotNull("Group should exist in " + parserName, group);
+        assertEquals(1, group.getExperiments().size());
+        Experiment groupExperiment = group.getExperiments().get(0);
+        assertEquals("group_exp_with_region_cmab", groupExperiment.getKey());
+        assertEquals("20142870001", groupExperiment.getGroupId());
+
+        Cmab groupCmab = groupExperiment.getCmab();
+        assertNotNull("Group experiment regionCmab should populate CMAB in " + parserName, groupCmab);
+        assertEquals(Arrays.asList("20401066170"), groupCmab.getAttributeIds());
+        assertEquals(6000, groupCmab.getTrafficAllocation());
+        assertTrue("Group experiment regionCmab should use region in " + parserName, groupCmab.isUseRegion());
+
+        Experiment flattenedExperiment = config.getExperimentKeyMapping().get("group_exp_with_region_cmab");
+        assertNotNull("Group experiment should be in the experiment mapping in " + parserName, flattenedExperiment);
+        assertEquals("20142870001", flattenedExperiment.getGroupId());
+        assertEquals(groupCmab, flattenedExperiment.getCmab());
+        assertTrue("Flattened group experiment should keep useRegion in " + parserName,
+            flattenedExperiment.getCmab().isUseRegion());
+    }
+
+    @Test
+    public void testParseRegionCmabProjectConfigStructure() throws IOException, ConfigParseException {
+        ProjectConfig config = parser.parseProjectConfig(loadCmabRegionDatafile());
+
+        assertEquals("Should have 5 experiments in " + parserName, 5, config.getExperiments().size());
+        assertEquals("Should have 1 group in " + parserName, 1, config.getGroups().size());
+        assertEquals("Should have 1 feature flag in " + parserName, 1, config.getFeatureFlags().size());
+        assertEquals("Should have 1 rollout in " + parserName, 1, config.getRollouts().size());
+        assertEquals(Arrays.asList("20390977001", "20390977002"),
+            config.getFeatureKeyMapping().get("region_cmab_feature").getExperimentIds());
     }
 }

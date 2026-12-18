@@ -1,6 +1,6 @@
 /**
  *
- *    Copyright 2016-2019, 2021, Optimizely and contributors
+ *    Copyright 2016-2019, 2021, 2026, Optimizely and contributors
  *
  *    Licensed under the Apache License, Version 2.0 (the "License");
  *    you may not use this file except in compliance with the License.
@@ -120,19 +120,36 @@ public class Experiment implements ExperimentCore {
             userIdToVariationKeyMap, trafficAllocation, groupId, cmab, null); // Default type=null
     }
 
-    @JsonCreator
-    public Experiment(@JsonProperty("id") String id,
-                      @JsonProperty("key") String key,
-                      @JsonProperty("status") String status,
-                      @JsonProperty("layerId") String layerId,
-                      @JsonProperty("audienceIds") List<String> audienceIds,
-                      @JsonProperty("audienceConditions") Condition audienceConditions,
-                      @JsonProperty("variations") List<Variation> variations,
-                      @JsonProperty("forcedVariations") Map<String, String> userIdToVariationKeyMap,
-                      @JsonProperty("trafficAllocation") List<TrafficAllocation> trafficAllocation,
-                      @JsonProperty("cmab") Cmab cmab,
-                      @JsonProperty("type") String type) {
+    public Experiment(String id,
+                      String key,
+                      String status,
+                      String layerId,
+                      List<String> audienceIds,
+                      Condition audienceConditions,
+                      List<Variation> variations,
+                      Map<String, String> userIdToVariationKeyMap,
+                      List<TrafficAllocation> trafficAllocation,
+                      Cmab cmab,
+                      String type) {
         this(id, key, status, layerId, audienceIds, audienceConditions, variations, userIdToVariationKeyMap, trafficAllocation, "", cmab, type);
+    }
+
+    @JsonCreator
+    private Experiment(@JsonProperty("id") String id,
+                       @JsonProperty("key") String key,
+                       @JsonProperty("status") String status,
+                       @JsonProperty("layerId") String layerId,
+                       @JsonProperty("audienceIds") List<String> audienceIds,
+                       @JsonProperty("audienceConditions") Condition audienceConditions,
+                       @JsonProperty("variations") List<Variation> variations,
+                       @JsonProperty("forcedVariations") Map<String, String> userIdToVariationKeyMap,
+                       @JsonProperty("trafficAllocation") List<TrafficAllocation> trafficAllocation,
+                       @JsonProperty("cmab") Cmab cmab,
+                       @JsonProperty("regionCmab") Cmab regionCmab,
+                       @JsonProperty("type") String type) {
+        this(id, key, status, layerId, audienceIds, audienceConditions, variations, userIdToVariationKeyMap, trafficAllocation, "",
+            regionCmab != null ? new Cmab(regionCmab.getAttributeIds(), regionCmab.getTrafficAllocation(), true) : cmab,
+            type);
     }
 
     public Experiment(@Nonnull String id,

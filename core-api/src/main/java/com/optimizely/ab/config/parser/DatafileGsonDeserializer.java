@@ -1,6 +1,6 @@
 /**
  *
- *    Copyright 2016-2022, Optimizely and contributors
+ *    Copyright 2016-2022, 2026, Optimizely and contributors
  *
  *    Licensed under the Apache License, Version 2.0 (the "License");
  *    you may not use this file except in compliance with the License.
@@ -131,7 +131,7 @@ public class DatafileGsonDeserializer implements JsonDeserializer<ProjectConfig>
 
         String region = "US";
 
-        if (jsonObject.has("region")) {
+        if (jsonObject.has("region") && !jsonObject.get("region").isJsonNull()) {
             region = jsonObject.get("region").getAsString();
         }
 
