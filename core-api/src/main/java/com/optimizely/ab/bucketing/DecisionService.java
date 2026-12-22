@@ -26,6 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import com.optimizely.ab.cmab.client.CmabClientHelper;
+import com.optimizely.ab.cmab.client.RegionNotSupportedException;
 import com.optimizely.ab.cmab.service.CmabDecision;
 import com.optimizely.ab.cmab.service.CmabService;
 import org.slf4j.Logger;
@@ -177,6 +179,16 @@ public class DecisionService {
             if (decisionPath == DecisionPath.WITH_CMAB && isCmabExperiment(experiment) && decisionVariation.getResult() != null) {
                 // group-allocation and traffic-allocation checking passed for cmab  
                 // we need server decision overruling local bucketing for cmab
+                String region = projectConfig.getRegion();
+                if (experiment.getCmab().isUseRegion() && !CmabClientHelper.isSupportedRegion(region)) {
+                    String message = String.format("CMAB experiment \"%s\" is not supported in region \"%s\". Skipping CMAB decision.",
+                        experiment.getKey(), region);
+                    logger.error(message);
+                    reasons.addError("%s", message);
+                    // Not an error response: an error would stop flag evaluation instead of falling through to the next rule.
+                    return new DecisionResponse<>(null, reasons, false, null);
+                }
+
                 DecisionResponse<CmabDecision> cmabDecision = getDecisionForCmabExperiment(projectConfig, experiment, user, bucketingId, options);
                 reasons.merge(cmabDecision.getReasons());
 
@@ -1058,6 +1070,13 @@ public class DecisionService {
             String message = String.format("Successfully fetched CMAB decision %s for experiment %s.", cmabDecision.toString(), experiment.getKey());
             reasons.addInfo(message);
             return new DecisionResponse<>(cmabDecision, reasons);
+        } catch (RegionNotSupportedException e) {
+            String message = String.format("CMAB client does not support region-specific prediction for experiment \"%s\". Skipping CMAB decision.",
+                experiment.getKey());
+            logger.error("{} {}", message, e.getMessage());
+            reasons.addError("%s", message);
+            // Not an error response: an error would stop flag evaluation instead of falling through to the next rule.
+            return new DecisionResponse<>(null, reasons, false, null);
         } catch (Exception e) {
             String errorMessage = String.format("Failed to fetch CMAB data for experiment %s.", experiment.getKey());
             reasons.addError(errorMessage);

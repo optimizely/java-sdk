@@ -1,5 +1,5 @@
 /**
- * Copyright 2025, Optimizely
+ * Copyright 2025-2026, Optimizely
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -49,6 +49,10 @@ import ch.qos.logback.classic.Level;
 public class DefaultCmabClientTest {
 
     private static final String validCmabResponse = "{\"predictions\":[{\"variation_id\":\"treatment_1\"}]}";
+    private static final String DEFAULT_PREDICTION_URL = "https://prediction.cmab.optimizely.com/predict/rule_123";
+    private static final String EU_PREDICTION_URL = "https://eu.prediction.cmab.optimizely.com/predict/rule_123";
+    private static final String CUSTOM_ENDPOINT = "https://custom.example.com/predict/%s";
+    private static final String CUSTOM_PREDICTION_URL = "https://custom.example.com/predict/rule_123";
 
     @Rule
     public LogbackVerifier logbackVerifier = new LogbackVerifier();
@@ -275,6 +279,138 @@ public class DefaultCmabClientTest {
             fail("Expected CmabInvalidResponseException");
         } catch (CmabInvalidResponseException e) {
             assertEquals("Invalid CMAB fetch response", e.getMessage());
+        }
+    }
+
+    private String fetchAndCaptureRequestedUrl(DefaultCmabClient client, String region) throws Exception {
+        String result = client.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", region);
+        assertEquals("treatment_1", result);
+        return captureRequestedUrl();
+    }
+
+    private String captureRequestedUrl() throws Exception {
+        ArgumentCaptor<HttpPost> request = ArgumentCaptor.forClass(HttpPost.class);
+        verify(mockHttpClient, times(1)).execute(request.capture());
+        return request.getValue().getURI().toString();
+    }
+
+    private DefaultCmabClient clientWithCustomEndpoint() {
+        return new DefaultCmabClient(mockHttpClient, new CmabClientConfig(null, CUSTOM_ENDPOINT));
+    }
+
+    @Test
+    public void fetchDecisionWithoutRegionUsesDefaultEndpoint() throws Exception {
+        String result = cmabClient.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789");
+
+        assertEquals("treatment_1", result);
+        assertEquals(DEFAULT_PREDICTION_URL, captureRequestedUrl());
+    }
+
+    @Test
+    public void fetchDecisionWithUsRegionUsesDefaultEndpoint() throws Exception {
+        assertEquals(DEFAULT_PREDICTION_URL, fetchAndCaptureRequestedUrl(cmabClient, "US"));
+    }
+
+    @Test
+    public void fetchDecisionWithLowercaseUsRegionUsesDefaultEndpoint() throws Exception {
+        assertEquals(DEFAULT_PREDICTION_URL, fetchAndCaptureRequestedUrl(cmabClient, "us"));
+    }
+
+    @Test
+    public void fetchDecisionWithNullRegionUsesDefaultEndpoint() throws Exception {
+        assertEquals(DEFAULT_PREDICTION_URL, fetchAndCaptureRequestedUrl(cmabClient, null));
+    }
+
+    @Test
+    public void fetchDecisionWithUnknownRegionUsesDefaultEndpoint() throws Exception {
+        assertEquals(DEFAULT_PREDICTION_URL, fetchAndCaptureRequestedUrl(cmabClient, "AP"));
+    }
+
+    @Test
+    public void fetchDecisionWithEuRegionUsesEuEndpoint() throws Exception {
+        assertEquals(EU_PREDICTION_URL, fetchAndCaptureRequestedUrl(cmabClient, "EU"));
+    }
+
+    @Test
+    public void fetchDecisionWithLowercaseEuRegionUsesEuEndpoint() throws Exception {
+        assertEquals(EU_PREDICTION_URL, fetchAndCaptureRequestedUrl(cmabClient, "eu"));
+    }
+
+    @Test
+    public void fetchDecisionWithEuRegionSendsSameRequestBody() throws Exception {
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put("browser", "chrome");
+
+        cmabClient.fetchDecision("rule_123", "user_456", attributes, "uuid_789", "EU");
+
+        ArgumentCaptor<HttpPost> request = ArgumentCaptor.forClass(HttpPost.class);
+        verify(mockHttpClient).execute(request.capture());
+        String actualRequestBody = EntityUtils.toString(request.getValue().getEntity());
+        assertTrue(actualRequestBody.contains("\"visitorId\":\"user_456\""));
+        assertTrue(actualRequestBody.contains("\"experimentId\":\"rule_123\""));
+        assertTrue(actualRequestBody.contains("\"cmabUUID\":\"uuid_789\""));
+        assertTrue(actualRequestBody.contains("\"chrome\""));
+        assertEquals("application/json", request.getValue().getFirstHeader("content-type").getValue());
+    }
+
+    @Test
+    public void fetchDecisionWithNullConfigUsesRegionalEndpoint() throws Exception {
+        DefaultCmabClient clientWithNullConfig = new DefaultCmabClient(mockHttpClient, null);
+
+        assertEquals(EU_PREDICTION_URL, fetchAndCaptureRequestedUrl(clientWithNullConfig, "EU"));
+    }
+
+    @Test
+    public void fetchDecisionWithNullCustomEndpointUsesRegionalEndpoint() throws Exception {
+        DefaultCmabClient clientWithNullEndpoint = new DefaultCmabClient(mockHttpClient, new CmabClientConfig(null, null));
+
+        assertEquals(EU_PREDICTION_URL, fetchAndCaptureRequestedUrl(clientWithNullEndpoint, "EU"));
+    }
+
+    @Test
+    public void fetchDecisionWithCustomEndpointAndNoRegionUsesCustomEndpoint() throws Exception {
+        String result = clientWithCustomEndpoint().fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789");
+
+        assertEquals("treatment_1", result);
+        assertEquals(CUSTOM_PREDICTION_URL, captureRequestedUrl());
+    }
+
+    @Test
+    public void fetchDecisionWithCustomEndpointAndUsRegionUsesCustomEndpoint() throws Exception {
+        assertEquals(CUSTOM_PREDICTION_URL, fetchAndCaptureRequestedUrl(clientWithCustomEndpoint(), "US"));
+    }
+
+    @Test
+    public void fetchDecisionWithCustomEndpointAndEuRegionUsesCustomEndpoint() throws Exception {
+        assertEquals(CUSTOM_PREDICTION_URL, fetchAndCaptureRequestedUrl(clientWithCustomEndpoint(), "EU"));
+    }
+
+    @Test
+    public void fetchDecisionWithCustomEndpointAndNullRegionUsesCustomEndpoint() throws Exception {
+        assertEquals(CUSTOM_PREDICTION_URL, fetchAndCaptureRequestedUrl(clientWithCustomEndpoint(), null));
+    }
+
+    @Test
+    public void fetchDecisionWithEuRegionRetriesAgainstEuEndpoint() throws Exception {
+        RetryConfig retryConfig = new RetryConfig(1, 10L, 1.5, 10000);
+        DefaultCmabClient cmabClientWithRetry = new DefaultCmabClient(mockHttpClient, new CmabClientConfig(retryConfig));
+
+        CloseableHttpResponse httpResponse = mock(CloseableHttpResponse.class);
+        StatusLine statusLine = mock(StatusLine.class);
+        when(statusLine.getStatusCode()).thenReturn(200);
+        when(httpResponse.getStatusLine()).thenReturn(statusLine);
+        when(httpResponse.getEntity()).thenReturn(new StringEntity(validCmabResponse));
+        when(mockHttpClient.execute(any(HttpPost.class)))
+            .thenThrow(new IOException("Network error"))
+            .thenReturn(httpResponse);
+
+        String result = cmabClientWithRetry.fetchDecision("rule_123", "user_456", new HashMap<>(), "uuid_789", "EU");
+
+        assertEquals("treatment_1", result);
+        ArgumentCaptor<HttpPost> requests = ArgumentCaptor.forClass(HttpPost.class);
+        verify(mockHttpClient, times(2)).execute(requests.capture());
+        for (HttpPost request : requests.getAllValues()) {
+            assertEquals(EU_PREDICTION_URL, request.getURI().toString());
         }
     }
 }
