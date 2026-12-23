@@ -1072,6 +1072,47 @@ public class EventFactoryTest {
     }
 
     /**
+     * Verify that event tags holding non-finite numbers (NaN, Infinity) are omitted from the
+     * conversion event, since they have no JSON representation and make strict serializers
+     * (Gson, org.json) throw for the whole batch.
+     */
+    @Test
+    public void createConversionEventOmitsNonFiniteEventTags() throws Exception {
+        EventType eventType = validProjectConfig.getEventTypes().get(0);
+
+        Map<String, Object> eventTagMap = new HashMap<String, Object>();
+        eventTagMap.put("string_param", "123");
+        eventTagMap.put("double_param", 1.5);
+        eventTagMap.put("nan_param", Double.NaN);
+        eventTagMap.put("infinite_param", Double.POSITIVE_INFINITY);
+        eventTagMap.put("negative_infinite_param", Float.NEGATIVE_INFINITY);
+
+        LogEvent conversionEvent = createConversionEvent(
+            validProjectConfig,
+            "userId",
+            eventType.getId(),
+            eventType.getKey(),
+            Collections.<String, String>emptyMap(),
+            eventTagMap);
+
+        Map<String, Object> expectedTags = new HashMap<String, Object>();
+        expectedTags.put("string_param", "123");
+        expectedTags.put("double_param", 1.5);
+
+        Map<String, ?> tags = conversionEvent.getEventBatch()
+            .getVisitors().get(0).getSnapshots().get(0).getEvents().get(0).getTags();
+        assertEquals(expectedTags, tags);
+
+        // the caller's map must not be modified
+        assertEquals(5, eventTagMap.size());
+
+        // Gson rejects NaN and Infinity by default, so this used to throw IllegalArgumentException
+        String body = new Gson().toJson(conversionEvent.getEventBatch());
+        assertTrue(body.contains("double_param"));
+        assertFalse(body.contains("nan_param"));
+    }
+
+    /**
      * Helper method for generating a conversion based LogEvent.
      */
     private static LogEvent createConversionEvent(ProjectConfig projectConfig,
